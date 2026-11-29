@@ -25,8 +25,6 @@ V8f::V8f() : a { _mm256_setzero_ps() } {}
 
 V8f::V8f(float a) : a { _mm256_set1_ps(a) } {}
 
-V8f::V8f(__m256 a) : a { a } {}
-
 V8f::V8f(float v0, float v1, float v2, float v3, float v4, float v5, float v6, float v7) : a { _mm256_setr_ps(v0, v1, v2, v3, v4, v5, v6, v7) } {}
 
 V8f::V8f(float a, float b) : V8f(a, b, a, b, a, b, a, b) {}
@@ -85,7 +83,9 @@ std::vector<float> V8f::vector() const {
 	return v;
 }
 
-V8f::operator __m256() const { return a; }
+V8f::operator __m256() const { 
+	return a; 
+}
 
 //---------------------------------------------------
 
@@ -93,8 +93,6 @@ V8f::operator __m256() const { return a; }
 V4d::V4d() : a { _mm256_setzero_pd() } {}
 
 V4d::V4d(double a) : a { _mm256_set1_pd(a) } {}
-
-V4d::V4d(__m256d a) : a { a } {}
 
 V4d::V4d(double a, double b, double c, double d) : a { _mm256_setr_pd(a, b, c, d) } {}
 
@@ -154,7 +152,9 @@ std::vector<double> V4d::vector() const {
 	return v;
 }
 
-V4d::operator __m256d() const { return a; }
+V4d::operator __m256d() const { 
+	return a; 
+}
 
 //compute similar transform using avx
 AffineSolverAvx2::AffineSolverAvx2(ThreadPoolBase& threadPool, size_t maxPoints) :
@@ -263,8 +263,6 @@ V4f::V4f() : a { _mm_setzero_ps() } {}
 
 V4f::V4f(float a) : a { _mm_set_ps1(a) } {}
 
-V4f::V4f(__m128 a) : a { a } {}
-
 V4f::V4f(float v0, float v1, float v2, float v3) : a { _mm_setr_ps(v0, v1, v2, v3) } {}
 
 V4f::V4f(float a, float b) : V4f(a, b, a, b) {}
@@ -332,4 +330,6 @@ V4f V4f::rot(int i) const {
 	return a;
 }
 
-V4f::operator __m128() const { return a; }
+V4f::operator __m128() const { 
+	return a; 
+}

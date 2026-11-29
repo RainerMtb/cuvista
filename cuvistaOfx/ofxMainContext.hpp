@@ -36,12 +36,6 @@ namespace ofx {
 		UNKNOWN,
 	};
 
-	struct ImageSize {
-		int h, w;
-
-		bool operator < (const ImageSize & other) const;
-	};
-
 	class MainContext {
 
 	private:
@@ -60,7 +54,7 @@ namespace ofx {
 		Quartet unsharp4 = { 0.4f, 0.4f, 0.4f, 0.3f };
 
 		std::mutex bannerMutex;
-		std::map<ImageSize, OfxImageFloat> bannerMap;
+		std::map<ImageSize, OfxBanner> bannerMap;
 
 		const OfxHost* host = nullptr;
 		int pluginIndex = 0;
@@ -79,7 +73,6 @@ namespace ofx {
 		std::vector<int> hostApiVersionNumbers;
 		unsigned int cpuCount = 0;
 
-		OfxImageFloat mBannerElement;
 		MainData mData;
 		ThreadPool mPool = ThreadPool(std::thread::hardware_concurrency() / 2);
 
@@ -89,6 +82,8 @@ namespace ofx {
 			int index = 0, StatusHandling handling = StatusHandling::DEBUG, std::source_location location = std::source_location::current());
 		int getInt(OfxPropertySetHandle handle, const char* id, 
 			int index = 0, StatusHandling handling = StatusHandling::DEBUG, std::source_location location = std::source_location::current());
+
+		int getIntOrValue(int defaultValue, OfxPropertySetHandle handle, const char* id, int index = 0);
 
 		OfxStatus actionLoad(OfxImageEffectHandle effect);
 		OfxStatus actionDescribe(OfxImageEffectHandle effect);

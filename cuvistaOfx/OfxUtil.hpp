@@ -23,6 +23,7 @@ extern "C" {
 #include "ofxImageEffect.h"
 #include "ofxTimeLine.h"
 #include "ofxMessage.h"
+#include "ofxGPURender.h"
 }
 
 #include "Mat.hpp"
@@ -56,7 +57,26 @@ namespace ofx {
 		DEBUG,
 	};
 
-	class OfxImageFloat : public im::ImageBase<float> {
+	struct ImageSize {
+		int h, w;
+
+		bool operator < (const ImageSize& other) const;
+	};
+
+	struct OfxMemory {
+
+		OfxImageMemoryHandle mHandle = nullptr;
+		void* mPtr = nullptr;
+
+		OfxMemory();
+		OfxMemory(size_t bytes);
+		~OfxMemory();
+
+		OfxMemory(const OfxMemory& other) = delete;
+		OfxMemory(OfxMemory&& other) noexcept = delete;
+	};
+
+	class OfxImageFloat : public OfxMemory, public im::ImageBase<float> {
 
 	public:
 		OfxImageFloat(int h, int w, int stride, float* data, im::YAxisDir yDir = im::YAxisDir::UP);
@@ -75,12 +95,12 @@ namespace ofx {
 	};
 
 
-	class OfxImageFloat4 : public im::ImageFloat4 {
+	class OfxBanner : public OfxImageFloat {
 
 	public:
-		OfxImageFloat4(int h, int w, int stride, float* data, im::YAxisDir yDir = im::YAxisDir::UP);
+		OfxBanner(ImageSize siz);
 
-		constexpr im::ImageType imageType() const override { return im::ImageType::RGBA; }
+		static ImageSize bannerSize(int targetHeight, int targetWidth);
 	};
 
 
@@ -108,42 +128,29 @@ namespace ofx {
 	};
 
 
-	class OfxMatf : public StridedMat<float> {
+	class OfxMatf : public OfxMemory, public Mat<float> {
 
-	private:
-		OfxImageMemoryHandle mHandle;
-
-		OfxMatf(float* ptr, size_t rows, size_t cols, size_t strideInBytes, OfxImageMemoryHandle handle);
+	protected:
+		OfxMatf(size_t rows, size_t cols);
 
 	public:
-		OfxMatf(const OfxMatf& other) = delete;
-		OfxMatf(OfxMatf&& other) noexcept = delete;
 		OfxMatf();
-		~OfxMatf();
 
 		static OfxMatf allocate(size_t rows, size_t cols);
 	};
 
 
-	class OfxMatf4 : public StridedMat<Float4> {
+	class OfxMatf4 : public OfxMemory, public Mat<Float4> {
 
-	private:
-		OfxImageMemoryHandle mHandle;
-
-		OfxMatf4(Float4* ptr, size_t rows, size_t cols, size_t strideInBytes, OfxImageMemoryHandle handle);
+	protected:
+		OfxMatf4(size_t rows, size_t cols);
 
 	public:
-		OfxMatf4(const OfxMatf4& other) = delete;
-		OfxMatf4(OfxMatf4&& other) noexcept = delete;
 		OfxMatf4();
-		~OfxMatf4();
 
-		static OfxMatf4 allocate(size_t rows, size_t cols, size_t strideInBytes);
+		static OfxMatf4 allocate(size_t rows, size_t cols);
 	};
 
 
 	void handleStatus(OfxStatus status, StatusHandling handling = StatusHandling::DEBUG, const std::string& message = "", std::source_location location = std::source_location::current());
-
-	OfxImageFloat loadBannerElement();
-	OfxImageFloat loadBannerInstance(int targetHeight, int targetWidth, const OfxImageFloat& element);
 }

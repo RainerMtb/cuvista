@@ -76,9 +76,6 @@ namespace ofx {
 		void sigUpdateImage(QImage image);
 		void sigUpdateInfo(const std::string& infoString);
 
-	private slots:
-		void cancel();
-
 	private:
 		int argc = 1;
 		char ch = '\0';

@@ -111,8 +111,10 @@ namespace im {
 		virtual const T& at(size_t idx, size_t r, size_t c) const = 0;
 
 		virtual int h() const = 0;
+		virtual int height() const = 0;
 		virtual int rows() const = 0;
 		virtual int w() const = 0;
+		virtual int width() const = 0;
 		virtual int cols() const = 0;
 		virtual int stride() const = 0;
 		virtual int strideInBytes() const = 0;

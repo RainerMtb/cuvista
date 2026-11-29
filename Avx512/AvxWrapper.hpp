@@ -31,7 +31,7 @@ class V16f {
 
 public:
 	V16f();
-	V16f(__m512 a);
+	constexpr V16f(__m512 a) : a { a } {}
 
 	V16f(float v0, float v1, float v2, float v3, float v4, float v5, float v6, float v7, float v8, float v9, float v10, float v11, float v12, float v13, float v14, float v15);
 	V16f(float a, float b, float c, float d);
@@ -95,7 +95,7 @@ class V8d {
 
 public:
 	V8d();
-	V8d(__m512d a);
+	constexpr V8d(__m512d a) : a { a } {}
 	V8d(__m256 a);
 
 	V8d(double a, double b, double c, double d, double e, double f, double g, double h);

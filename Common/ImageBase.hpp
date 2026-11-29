@@ -61,8 +61,10 @@ namespace im {
 		virtual const T* data()                            const { return storePtr->data(); }
 
 		virtual int h()                           const override { return storePtr->h; }
+		virtual int height()                      const override { return storePtr->h; }
 		virtual int rows()                        const override { return typePtr->rows(); }
 		virtual int w()                           const override { return storePtr->w; }
+		virtual int width()                       const override { return storePtr->w; }
 		virtual int cols()                        const override { return typePtr->cols(); }
 		virtual int planes()                      const override { return typePtr->planes(); }
 		virtual int stride()                      const override { return storePtr->stride; }

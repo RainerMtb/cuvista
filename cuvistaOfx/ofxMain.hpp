@@ -37,6 +37,7 @@ namespace ofx {
 		const char* stabilize = "stabilize";
 		const char* info = "info";
 		const char* flag = "flag";
+		const char* dirtyFlag = "dirtyFlag";
 	};
 	inline ParamNames paramNames;
 

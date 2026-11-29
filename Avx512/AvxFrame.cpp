@@ -623,14 +623,13 @@ void AvxFrame::warpBack4(const AffineDataFloat& trf, const Matf& input, int h, i
 	V16f m12 = trf.m12;
 
 	auto func = [&] (size_t r) {
-		int ww = int(input.cols());
 		V16f ixf = iotas.fx16;
 		V16f iyf = float(r);
-		V16f fstride = float(ww);
+		V16f fstride = float(input.width());
 		V16f ps_zero = 0.0f;
 		__m512i epi_one = _mm512_set1_epi32(1);
 		__m512i epi_four = _mm512_set1_epi32(4);
-		__m512i epi_stride = _mm512_set1_epi32(ww);
+		__m512i epi_stride = _mm512_set1_epi32(input.width());
 		std::array<int, 16> idx00, idx01, idx10, idx11;
 
 		for (int c = 0; c < w; c += 16) {
@@ -679,7 +678,7 @@ void AvxFrame::warpBack4(const AffineDataFloat& trf, const Matf& input, int h, i
 			_mm512_storeu_epi32(idx11.data(), idx1);
 
 			__m512i epi_idx = _mm512_setzero_si512();
-			for (size_t i = 0; i < 16; i++) {
+			for (size_t i = 0; i < 16 && c + i < w; i++) {
 				if (mask & 1) {
 					V4f f00 = input.data() + idx00[i];
 					V4f f01 = input.data() + idx01[i];
@@ -735,9 +734,9 @@ void AvxFrame::warpBack1(const AffineDataFloat& trf, const AvxMatf& input, AvxMa
 			check = ps_zero;
 			mask &= _mm512_cmp_ps_mask(x, check, _CMP_GE_OS); //greater equal
 			mask &= _mm512_cmp_ps_mask(y, check, _CMP_GE_OS); //greater equal
-			check = _mm512_set1_ps(float(input.width() - 1));
+			check = _mm512_set1_ps(input.width() - 1.0f);
 			mask &= _mm512_cmp_ps_mask(x, check, _CMP_LE_OS); //less equal
-			check = _mm512_set1_ps(float(input.height() - 1));
+			check = _mm512_set1_ps(input.height() - 1.0f);
 			mask &= _mm512_cmp_ps_mask(y, check, _CMP_LE_OS); //less equal
 
 			//compute fractions

@@ -24,22 +24,19 @@
 #include "ErrorLogger.hpp"
 #include "CpuFrame.hpp"
 #include "AvxFrame.hpp"
+#include "cuOfxRender.cuh"
 
 using namespace ofx;
 
 
-OfxImageFloat PluginContext::getBanner(int h, int w) {
+const OfxImageFloat& PluginContext::getBanner(int h, int w) {
 	ImageSize key = { h, w };
 	std::lock_guard<std::mutex> lock(main.bannerMutex);
-	if (auto iter = main.bannerMap.find(key); iter == main.bannerMap.end()) {
-		OfxImageFloat banner = loadBannerInstance(h, w, main.mBannerElement);
-		main.bannerMap.insert({ key, banner });
+	auto pair = main.bannerMap.try_emplace(key, OfxBanner::bannerSize(h, w));
+	if (pair.second) {
 		debugLogger().format("new banner {}:{}, count={}", w, h, main.bannerMap.size());
-		return banner;
-
-	} else {
-		return iter->second;
 	}
+	return pair.first->second;
 }
 
 
@@ -61,12 +58,13 @@ OfxStatus PluginContext::getClipPreferences(OfxImageEffectHandle effect, OfxProp
 
 //run stabilization on the clip
 OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs) {
+	mCancelRequest = false;
 	SptrGui gui = main.guiContext.gui;
 	OfxStatus status = kOfxStatOK;
 
 	if (gui->checkNewWindow()) {
 		debugLogger().format("stabilize start on thread {}", threadId());
-		mDirtyFlag = true;
+		handleStatus(main.parameterSuite->paramSetValue(mParamDirtyFlag, true));
 		OfxPropertySetHandle clipProperties;
 		status = main.imageEffectSuite->clipGetPropertySet(mSrcClip, &clipProperties);
 
@@ -112,7 +110,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 				status = main.propertySuite->propGetPointer(srcImg, kOfxImagePropData, 0, &srcPtr);
 				int h = srcBounds[3] - srcBounds[1];
 				int w = srcBounds[2] - srcBounds[0];
-				uint8_t* srcData = reinterpret_cast<uint8_t*>(srcPtr);
+				uint8_t* srcData = static_cast<uint8_t*>(srcPtr);
 				//debugLogger().format("time {} image {}:{} stride {} depth {} comp {}", time, w, h, srcRowBytes, pixelDepth, components);
 
 				OfxImageByte srcImage(h, w, srcRowBytes, srcData);
@@ -121,7 +119,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 				gui->updateProgress(progress, inputImage);
 
 				status = main.imageEffectSuite->clipReleaseImage(srcImg);
-				isCancel = gui->isCancelled() || main.imageEffectSuite->abort(effect);
+				isCancel = gui->isCancelled() || mCancelRequest || main.imageEffectSuite->abort(effect);
 			}
 
 			for (int64_t idx = 0; idx < mTrajectory.size(); idx++) {
@@ -144,7 +142,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 
 		} else {
 			debugLogger().format("stabilize done, frames {}:{}", timelineStart, timelineEnd);
-			mDirtyFlag = false;
+			handleStatus(main.parameterSuite->paramSetValue(mParamDirtyFlag, false));
 			mTimelineStart = (int64_t) timelineStart;
 			mTimelineEnd = (int64_t) timelineEnd;
 
@@ -174,27 +172,19 @@ OfxStatus PluginContext::renderEnd(OfxImageEffectHandle effect, OfxPropertySetHa
 OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs) {
 	ConsoleTimer timer("render");
 	OfxRectI renderWindow;
-	OfxStatus status = kOfxStatOK;
 	double time = main.getDouble(inArgs, kOfxPropTime);
 	handleStatus(main.propertySuite->propGetIntN(inArgs, kOfxImageEffectPropRenderWindow, 4, &renderWindow.x1));
 	double renderScale[2];
 	handleStatus(main.propertySuite->propGetDoubleN(inArgs, kOfxImageEffectPropRenderScale, 2, renderScale));
 	
+	//input image
 	OfxPropertySetHandle srcImg = nullptr;
-	status = main.imageEffectSuite->clipGetImage(mSrcClip, time, NULL, &srcImg);
-	if (status != kOfxStatOK) {
+	OfxStatus srcStatus = main.imageEffectSuite->clipGetImage(mSrcClip, time, NULL, &srcImg);
+	if (srcStatus != kOfxStatOK) {
 		debugLogger().log("error: no input image");
 		return kOfxStatFailed;
 	}
 
-	OfxPropertySetHandle destImg = nullptr;
-	status = main.imageEffectSuite->clipGetImage(mDestClip, time, NULL, &destImg);
-	if (status != kOfxStatOK) {
-		debugLogger().log("error: no output image");
-		return kOfxStatFailed;
-	}
-
-	// read source image
 	OfxRectI srcBounds;
 	void* srcPtr = nullptr;
 	int srcRowBytes = main.getInt(srcImg, kOfxImagePropRowBytes);
@@ -202,7 +192,17 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 	main.propertySuite->propGetPointer(srcImg, kOfxImagePropData, 0, &srcPtr);
 	int srcH = srcBounds.y2 - srcBounds.y1;
 	int srcW = srcBounds.x2 - srcBounds.x1;
-	float* srcData = reinterpret_cast<float*>(srcPtr);
+	float* srcData = static_cast<float*>(srcPtr);
+	std::string srcPixelDepth = main.getString(srcImg, kOfxImageEffectPropPixelDepth);
+	std::string srcComponents = main.getString(srcImg, kOfxImageEffectPropComponents);
+
+	//output image
+	OfxPropertySetHandle destImg = nullptr;
+	OfxStatus destStatus = main.imageEffectSuite->clipGetImage(mDestClip, time, NULL, &destImg);
+	if (destStatus != kOfxStatOK) {
+		debugLogger().log("error: no output image");
+		return kOfxStatFailed;
+	}
 
 	OfxRectI destBounds;
 	void* destPtr = nullptr;
@@ -211,7 +211,9 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 	main.propertySuite->propGetPointer(destImg, kOfxImagePropData, 0, &destPtr);
 	int destH = destBounds.y2 - destBounds.y1;
 	int destW = destBounds.x2 - destBounds.x1;
-	float* destData = reinterpret_cast<float*>(destPtr);
+	float* destData = static_cast<float*>(destPtr);
+	std::string destPixelDepth = main.getString(srcImg, kOfxImageEffectPropPixelDepth);
+	std::string destComponents = main.getString(srcImg, kOfxImageEffectPropComponents);
 
 	OfxRectD rectStart;
 	main.imageEffectSuite->clipGetRegionOfDefinition(mSrcClip, 0, &rectStart);
@@ -220,55 +222,77 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 
 	//render status from host
 	int isPreview = 0;
-	int value1;
-	OfxStatus s1 = main.propertySuite->propGetInt(inArgs, kOfxImageEffectPropRenderQualityDraft, 0, &value1);
-	if (s1 == kOfxStatOK) isPreview &= value1;
+	isPreview &= main.getIntOrValue(0, inArgs, kOfxImageEffectPropRenderQualityDraft);
+	isPreview &= main.getIntOrValue(0, inArgs, kOfxImageEffectPropThumbnailRender);
 
-	int value2;
-	OfxStatus s2 = main.propertySuite->propGetInt(inArgs, kOfxImageEffectPropThumbnailRender, 0, &value2);
-	if (s2 == kOfxStatOK) isPreview &= value2;
-
-	if (renderScale[0] < 0.6 || renderScale[1] < 0.6) {
+	if (renderScale[0] < 0.25 || renderScale[1] < 0.25) {
 		isPreview = 1;
 	}
 
+	//shall we render and output frame or show the banner
+	int dirtyFlag;
+	handleStatus(main.parameterSuite->paramGetValue(mParamDirtyFlag, &dirtyFlag));
 	debugLogger().format(
 		"render context={} dirty={} clip={}:{} frame={} src={}:{} dest={}:{}, renderScale={:.3f}:{:.3f}, preview={}, thread={}", 
-		mPluginIndex, mDirtyFlag, clipW, clipH, time, srcW, srcH, destW, destH, renderScale[0], renderScale[1], isPreview, threadId()
+		mPluginIndex, dirtyFlag, clipW, clipH, time, srcW, srcH, destW, destH, renderScale[0], renderScale[1], isPreview, threadId()
 	);
 
-	// write destination image
 	auto funcAbort = [&] { 
 		int abort = main.imageEffectSuite->abort(effect);
 		if (abort) debugLogger().log("render abort");
 		return abort;
 	};
 
-	if (srcW == destW && srcH == destH) {
-		if (mDirtyFlag) {
-			//copy input frame and inset banner
-			OfxImageFloat srcImage(srcH, srcW, srcRowBytes / sizeof(float), srcData);
+	//check gpu rendering
+	int isCudaRender = main.getIntOrValue(0, inArgs, kOfxImageEffectPropCudaEnabled);
+	int isOpenClRender = main.getIntOrValue(0, inArgs, kOfxImageEffectPropOpenCLEnabled);
 
-			//create destination image
-			OfxImageFloat destImage(destH, destW, destRowBytes / sizeof(float), destData);
+	bool isSame = true;
+	isSame &= srcW == destW && srcH == destH;
+	isSame &= srcPixelDepth == kOfxBitDepthFloat && destPixelDepth == kOfxBitDepthFloat;
+	isSame &= srcComponents == kOfxImageComponentRGBA && destComponents == kOfxImageComponentRGBA;
+
+	OfxStatus returnStatus = kOfxStatOK;
+	if (isSame) {
+		if (dirtyFlag) {
+			//--------------- copy input frame and inset banner
 
 			//get banner
-			mBanner = getBanner(srcH, srcW);
+			const OfxImageFloat& banner = getBanner(srcH, srcW);
 			int bannerOffset = int(time * 4) % srcW;
-			int bannerY = (srcH - mBanner.h()) / 2;
+			int bannerY = (srcH - banner.h()) / 2;
+			float bannerAlpha = 0.6f;
 
-			//copy input to output
-			if (funcAbort() == false) {
+			if (isCudaRender) {
+				void* cudaStreamPtr;
+				main.propertySuite->propGetPointer(inArgs, kOfxImageEffectPropCudaStream, 0, &cudaStreamPtr);
+
+				//source and destination frames
+				cuMatf4 srcMat(srcPtr, srcH, srcW, srcRowBytes / sizeof(float4));
+				cuMatf4 destMat(destPtr, destH, destW, destRowBytes / sizeof(float4));
+				cu::cudaRenderBanner(cudaStreamPtr, srcMat, destMat, banner, bannerOffset, bannerY, bannerAlpha);
+
+			} else if (isOpenClRender) {
+				//TODO
+
+			} else {
+				//source image
+				OfxImageFloat srcImage(srcH, srcW, srcRowBytes / sizeof(float), srcData);
+
+				//create destination image
+				OfxImageFloat destImage(destH, destW, destRowBytes / sizeof(float), destData);
+
+				//copy input to output
 				srcImage.copyTo(destImage);
-			}
 
-			//insert banner
-			if (funcAbort() == false) {
-				mBanner.copyTo(0, bannerOffset, mBanner.h(), srcW, destImage, bannerY, 0, 0.6f);
+				//insert banner
+				if (funcAbort() == false) {
+					banner.copyTo(0, bannerOffset, banner.h(), srcW, destImage, bannerY, 0, bannerAlpha);
+				}
 			}
 
 		} else {
-			//produce output frame
+			//--------------- produce output frame
 
 			//zoom for this frame
 			double zoom;
@@ -278,45 +302,62 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 			int64_t frameIndex = int64_t(time) - mTimelineStart;
 			double dx = 20 * renderScale[0];
 			double dy = -50 * renderScale[1];
-			AffineTransform trf(1.05, -0.2, dx, dy);
+			AffineTransform trf(zoom, -0.2, dx, dy);
 
-			//transform context
-			if (main.mData.hasAvx512() && srcRowBytes % 64 == 0 && destRowBytes % 64 == 0) {
+			//transform context on selected device
+			if (isCudaRender) {
+				void* cudaStreamPtr;
+				main.propertySuite->propGetPointer(inArgs, kOfxImageEffectPropCudaStream, 0, &cudaStreamPtr);
+				cuMatf4 srcMat(srcPtr, srcH, srcW, srcRowBytes / sizeof(float4));
+				cuMatf4 destMat(destPtr, destH, destW, destRowBytes / sizeof(float4));
+				cu::cudaTransform(cudaStreamPtr, srcMat, destMat, trf, isPreview);
+
+			} else if (isOpenClRender) {
+				//TODO
+
+			} else if (main.mData.hasAvx512() && srcRowBytes % 64 == 0 && destRowBytes % 64 == 0) {
 				//source and destination frames
 				StridedMat<float> srcImage = StridedMat<float>::fromData(srcPtr, srcH, srcW * 4, srcRowBytes);
 				StridedMat<float> destImage = StridedMat<float>::fromData(destPtr, destH, destW * 4, destRowBytes);
+				std::memset(destPtr, 0, destH * destRowBytes);
 
 				//allocate buffer memory
 				OfxMatf buffer1 = OfxMatf::allocate(srcH, util::alignValue(srcW * 4, 16));
 				OfxMatf buffer2 = OfxMatf::allocate(srcW, util::alignValue(srcH * 4, 16)); //transposed buffer
 				OfxMatf buffer3 = OfxMatf::allocate(srcH, util::alignValue(srcW * 4, 16));
 				
+				buffer1.setValues(0.0f);
 				AvxFrame::TransformContext trc = { srcImage, destImage, buffer1, buffer2, buffer3, main.filterKernel4, main.unsharp4 };
 				AvxFrame::transform(trf, srcH, srcW, trc, main.mPool, isPreview, funcAbort);
+				//debugLogger().format("render output {:X}", destImage.crc());
 
 			} else {
 				//source and destination frames
 				StridedMat<Float4> srcImage = StridedMat<Float4>::fromData(srcPtr, srcH, srcW, srcRowBytes);
 				StridedMat<Float4> destImage = StridedMat<Float4>::fromData(destPtr, destH, destW, destRowBytes);
-
-				//allocate buffer memory
-				OfxMatf4 buffer1 = OfxMatf4::allocate(srcH, srcW, srcRowBytes);
-				OfxMatf4 buffer2 = OfxMatf4::allocate(srcH, srcW, srcRowBytes);
-				OfxMatf4 buffer3 = OfxMatf4::allocate(srcH, srcW, srcRowBytes);
-
-				CpuFrame::TransformContext trc = { srcImage, destImage, buffer1, buffer2, buffer3, main.filterKernel4, main.unsharp4 };
-				CpuFrame::transform(trf, srcH, srcW, trc, main.mPool, isPreview, funcAbort);
+				std::memset(destPtr, 0, destH * destRowBytes);
+				CpuFrame::transform(trf, srcImage, destImage, main.mPool, isPreview, funcAbort);
+				//debugLogger().format("render output {:X}", destImage.crc());
 			}
 		}
 
 	} else {
-		debugLogger().format("invalid frame dimensions, input {}:{}, output {}:{}", srcW, srcH, destW, destH);
+		errorLogger().logError(std::format("invalid frame dimensions, input {}:{}, output {}:{}", srcW, srcH, destW, destH));
+		returnStatus = kOfxStatFailed;
+	}
+
+	//check after render
+	if (errorLogger().hasError()) {
+		for (const ErrorEntry& entry : errorLogger().getErrors()) {
+			debugLogger().log(entry.msg);
+		}
+		returnStatus = kOfxStatFailed;
 	}
 
 	// release images
 	main.imageEffectSuite->clipReleaseImage(destImg);
 	main.imageEffectSuite->clipReleaseImage(srcImg);
-	return status;
+	return returnStatus;
 }
 
 

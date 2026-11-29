@@ -60,8 +60,9 @@ namespace im {
 	}
 
 	void Image8::stretch(const ImageStretcher& stretcher, ThreadPoolBase& pool) {
-		assert(w() == stretcher.targetWidth && cols() == stretcher.f.size() && "invalid parameters");
+		assert(w() == stretcher.targetWidth && cols() == stretcher.f.size() && cols() == stretcher.x0.size() && cols() == stretcher.x1.size() && "invalid parameters");
 		if (stretcher.sourceWidth == stretcher.targetWidth) return;
+
 		constexpr uint32_t maxVal = 1 << 16;
 		int bufH = (int) pool.size();
 		int bufW = cols();

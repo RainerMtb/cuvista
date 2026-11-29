@@ -46,8 +46,6 @@ namespace ofx {
 		int64_t mTimelineStart = -1;
 		int64_t mTimelineEnd = -1;
 		Trajectory mTrajectory;
-		bool mDirtyFlag = true;
-		OfxImageFloat mBanner;
 		Float4 mTransparentPixel = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 		int mPluginIndex = 0;
@@ -56,12 +54,14 @@ namespace ofx {
 		OfxImageClipHandle mSrcClip = nullptr;
 		OfxImageClipHandle mDestClip = nullptr;
 
+		OfxParamHandle mParamDevice = nullptr;
 		OfxParamHandle mParamRadius = nullptr;
 		OfxParamHandle mParamZoom = nullptr;
 		OfxParamHandle mParamFlag = nullptr;
-		OfxParamHandle mParamDevice = nullptr;
+		OfxParamHandle mParamDirtyFlag = nullptr;
+		bool mCancelRequest = false;
 
-		OfxImageFloat getBanner(int h, int w);
+		const OfxImageFloat& getBanner(int h, int w);
 
 		OfxStatus getClipPreferences(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs);
 		OfxStatus stabilize(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs);

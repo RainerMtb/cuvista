@@ -16,7 +16,11 @@
  * along with this program.If not, see < http://www.gnu.org/licenses/>.
  */
 
+#include <format>
+
 #include "cuUtil.cuh"
+#include "ErrorLogger.hpp"
+
 
 __device__ int64_t cu::globaltimer() {
 	int64_t time = 0;
@@ -41,4 +45,14 @@ __device__ double cu::clamp(double val, double lo, double hi) {
 	if (val < lo) out = lo;
 	if (val > hi) out = hi;
 	return out;
+}
+
+void cu::handleStatus(cudaError_t status, const std::string& message, std::source_location location) {
+	if (status != cudaSuccess) {
+		std::string str = std::format(
+			"error: {}, source: {}({}:{}) {}",
+			cudaGetErrorString(status), location.file_name(), location.line(), location.column(), message
+		);
+		errorLogger().logError(str);
+	}
 }

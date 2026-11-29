@@ -24,7 +24,4 @@ class CudaFrame : public CudaExecutor {
 
 public:
 	CudaFrame(MainData& data, DeviceInfoBase& deviceInfo, MovieFrame& frame, ThreadPoolBase& pool);
-
-	Mat<float> getPyramid(int64_t frameIndex) const override;
-	Mat<float> getTransformedOutput() const override;
 };

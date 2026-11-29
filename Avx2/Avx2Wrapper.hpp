@@ -31,7 +31,7 @@ class alignas(32) V8f {
 
 public:
 	V8f();
-	V8f(__m256 a);
+	constexpr V8f(__m256 a) : a { a } {}
 
 	V8f(float a, float b, float c, float d, float e, float f, float g, float h);
 	V8f(float a, float b);
@@ -83,7 +83,7 @@ class alignas(32) V4d {
 
 public:
 	V4d();
-	V4d(__m256d a);
+	constexpr V4d(__m256d a) : a { a } {}
 
 	V4d(double a, double b, double c, double d);
 	V4d(double a, double b);
@@ -135,7 +135,7 @@ class alignas(32) V4f {
 
 public:
 	V4f();
-	V4f(__m128 a);
+	constexpr V4f(__m128 a) : a { a } {}
 
 	V4f(float a, float b, float c, float d);
 	V4f(float a, float b);

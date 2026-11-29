@@ -22,7 +22,6 @@
 #include "FrameExecutor.hpp"
 #include "cuUtil.cuh"
 
-
 struct CudaProbeResult {
 	int runtimeVersion = 0;
 	int driverVersion = 0;
@@ -132,6 +131,9 @@ private:
 	//properties of device in use
 	cudaDeviceProp props = {};
 
+	//number of threads for reading textures is set via init function
+	uint numCudaThreads = 0;
+
 	void getDebugData(const std::string& imageFile, std::function<void(size_t, size_t, double*)> fcn);
 
 	//size parameters for kernels
@@ -150,6 +152,9 @@ public:
 	CudaExecutor(CoreData& data, DeviceInfoBase& deviceInfo, MovieFrame& frame, ThreadPoolBase& pool);
 	~CudaExecutor();
 
+	dim3 configThreads() const;
+	dim3 configBlocks(dim3 threads, int width, int height) const;
+
 	void init() override;
 	Image8& inputDestination(int64_t frameIndex) override;
 	void inputData(int64_t frameIndex) override;
@@ -161,10 +166,8 @@ public:
 	void getOutput(int64_t frameIndex, Image8& image) const override;
 	bool getOutput(int64_t frameIndex, Image8& image, int nv12stride, unsigned char* cudaNv12ptr) const override;
 	void getInput(int64_t frameIndex, Image8& image) const override;
-
-	Mat<float> getTransformedOutput() const = 0;
-	void cudaGetTransformedOutput(float* warpedData, size_t h, size_t w) const;
-	void cudaGetPyramid(int64_t frameIndex, float* data) const;
+	Matf getPyramid(int64_t frameIndex) const override;
+	Matf getTransformedOutput() const override;
 };
 
 //interface to call cuda kernels
@@ -172,7 +175,3 @@ void kernelComputeCall(ComputeKernelParam param, ComputeTextures& tex, CudaPoint
 
 //see if cuda is available
 CudaProbeResult cudaProbeRuntime();
-
-//size parameters for kernels
-dim3 configThreads();
-dim3 configBlocks(dim3 threads, int width, int height);

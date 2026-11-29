@@ -57,10 +57,6 @@ void MainContext::guiFreeLibrary(OfxGuiContext& guiContext) {
 
 #endif
 
-bool ImageSize::operator < (const ImageSize& other) const {
-	return std::tie(h, w) < std::tie(other.h, other.w);
-}
-
 std::string MainContext::getString(OfxPropertySetHandle handle, const char* id, int index, StatusHandling handling, std::source_location location) {
 	char* cstr;
 	handleStatus(propertySuite->propGetString(handle, id, index, &cstr), handling, "", location);
@@ -77,6 +73,12 @@ int MainContext::getInt(OfxPropertySetHandle handle, const char* id, int index, 
 	int i;
 	handleStatus(propertySuite->propGetInt(handle, id, index, &i), handling, "", location);
 	return i;
+}
+
+int MainContext::getIntOrValue(int defaultValue, OfxPropertySetHandle handle, const char* id, int index) {
+	int i;
+	OfxStatus status = propertySuite->propGetInt(handle, id, index, &i);
+	return status == kOfxStatOK ? i : defaultValue;
 }
 
 
@@ -168,10 +170,21 @@ OfxStatus MainContext::actionDescribe(OfxImageEffectHandle effect) {
 
 		handleStatus(propertySuite->propSetString(effectProps, kOfxImageEffectPropSupportedComponents, 0, kOfxImageComponentRGBA), StatusHandling::EXCEPTION);
 
+		handleStatus(propertySuite->propSetInt(effectProps, kOfxImageEffectPropSupportsTiles, 0, 0), StatusHandling::EXCEPTION);
+		handleStatus(propertySuite->propSetInt(effectProps, kOfxImageEffectPropSupportsMultiResolution, 0, 0), StatusHandling::EXCEPTION);
 		handleStatus(propertySuite->propSetInt(effectProps, kOfxImageEffectPropTemporalClipAccess, 0, 1), StatusHandling::EXCEPTION);
 		handleStatus(propertySuite->propSetString(effectProps, kOfxImageEffectPluginRenderThreadSafety, 0, kOfxImageEffectRenderFullySafe), StatusHandling::EXCEPTION);
 		handleStatus(propertySuite->propSetInt(effectProps, kOfxImageEffectPluginPropHostFrameThreading, 0, 0), StatusHandling::EXCEPTION); //work on one complete frame
 
+		//advertise rendering, do not check return status
+		propertySuite->propSetString(effectProps, kOfxImageEffectPropCPURenderSupported, 0, "true");
+
+		propertySuite->propSetString(effectProps, kOfxImageEffectPropCudaRenderSupported, 0, "true");
+		propertySuite->propSetString(effectProps, kOfxImageEffectPropCudaStreamSupported, 0, "true");
+
+		propertySuite->propSetString(effectProps, kOfxImageEffectPropOpenCLRenderSupported, 0, "true");
+
+		//set state
 		pluginState = PluginState::DESCRIBED;
 		status = kOfxStatOK;
 
@@ -221,9 +234,6 @@ OfxStatus MainContext::actionDescribeInContext(OfxImageEffectHandle effect, OfxP
 		handleStatus(imageEffectSuite->getParamSet(effect, &paramSet), StatusHandling::EXCEPTION);
 		setupParameters(paramSet);
 
-		//load banner image
-		mBannerElement = loadBannerElement();
-
 		pluginState = PluginState::DESCRIBED_IN_CONTEXT;
 		status = kOfxStatOK;
 
@@ -254,8 +264,9 @@ OfxStatus MainContext::actionCreateInstance(OfxImageEffectHandle effect, OfxProp
 		handleStatus(imageEffectSuite->getParamSet(effect, &paramSet), StatusHandling::EXCEPTION);
 		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.radius, &ctx->mParamRadius, 0), StatusHandling::EXCEPTION);
 		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.zoom, &ctx->mParamZoom, 0), StatusHandling::EXCEPTION);
-		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.flag, &ctx->mParamFlag, 0), StatusHandling::EXCEPTION);
 		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.device, &ctx->mParamDevice, 0), StatusHandling::EXCEPTION);
+		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.flag, &ctx->mParamFlag, 0), StatusHandling::EXCEPTION);
+		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.dirtyFlag, &ctx->mParamDirtyFlag, 0), StatusHandling::EXCEPTION);
 
 		//store context
 		handleStatus(propertySuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, ctx), StatusHandling::EXCEPTION);
@@ -311,7 +322,8 @@ OfxStatus MainContext::actionInstanceChanged(OfxImageEffectHandle effect, OfxPro
 			}
 
 		} else if (name == paramNames.radius || name == paramNames.mode || name == paramNames.dbscan) {
-			ctx->mDirtyFlag = true;
+			handleStatus(main.parameterSuite->paramSetValue(ctx->mParamDirtyFlag, true));
+			ctx->mCancelRequest = true;
 			return kOfxStatOK;
 		}
 	}
@@ -341,7 +353,13 @@ OfxStatus MainContext::actionEndSequenceRender(OfxImageEffectHandle effect, OfxP
 //unload plugin
 OfxStatus MainContext::actionUnload() {
 	debugLogger().format("-- action Unload on thread {}, good bye", threadId());
+
+	//unload gui
 	guiFreeLibrary(guiContext);
+
+	//unload ofx allocated memory
+	main.bannerMap.clear();
+
 	pluginState = PluginState::UNLOADED;
 	if (pluginContextList.size() != 0) {
 		debugLogger().log("unloading while there are still effect instances!");
@@ -360,7 +378,8 @@ void MainContext::setupParameters(OfxParamSetHandle paramSet) {
 	handleStatus(propertySuite->propSetString(paramProps, kOfxPropLabel, 0, "Stabilization Device"));
 	int deviceCount = (int) mData.deviceList.size();
 	for (int i = 0; i < deviceCount; i++) {
-		handleStatus(propertySuite->propSetString(paramProps, kOfxParamPropChoiceOption, i, mData.deviceList[i]->getNameShort().c_str()));
+		const std::string str = mData.deviceList[i]->getNameShort();
+		handleStatus(propertySuite->propSetString(paramProps, kOfxParamPropChoiceOption, i, str.c_str()));
 	}
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropDefault, 0, deviceCount - 1));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
@@ -437,6 +456,14 @@ void MainContext::setupParameters(OfxParamSetHandle paramSet) {
 
 	//hidden property to set stabilization
 	handleStatus(parameterSuite->paramDefine(paramSet, kOfxParamTypeInteger, paramNames.flag, &paramProps));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropCanUndo, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropPersistant, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropSecret, 0, true));
+
+	//dirty flag
+	handleStatus(parameterSuite->paramDefine(paramSet, kOfxParamTypeBoolean, paramNames.dirtyFlag, &paramProps));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropDefault, 0, true));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropCanUndo, 0, false));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropPersistant, 0, true));

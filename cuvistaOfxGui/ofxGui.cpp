@@ -121,10 +121,6 @@ bool OfxGuiQt::checkNewWindow() {
 	}
 }
 
-void OfxGuiQt::cancel() {
-	window->cancelRequest = true;
-}
-
 //must be called on the application thread
 void OfxGuiQt::openProgress() {
 	window = new GuiWindow(nullptr, Qt::Dialog | Qt::WindowStaysOnTopHint);
@@ -147,7 +143,7 @@ void OfxGuiQt::openProgress() {
 	QObject::connect(this, &OfxGuiQt::sigClose, window, &GuiWindow::closing, Qt::QueuedConnection);
 	QObject::connect(this, &OfxGuiQt::sigUpdateProgress, progress, &QProgressBar::setValue, Qt::QueuedConnection);
 	QObject::connect(this, &OfxGuiQt::sigUpdateImage, imageLabel, &ImageLabel::setImage);
-	QObject::connect(btnCancel, &QPushButton::clicked, this, &OfxGuiQt::cancel);
+	QObject::connect(btnCancel, &QPushButton::clicked, this, [&] { window->cancelRequest = true; });
 
 	//guiContext.debugLogger->format("gui open progress");
 	window->show();

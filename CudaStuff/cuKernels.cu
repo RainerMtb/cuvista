@@ -47,7 +47,7 @@ __constant__ CudaFilterKernel filterKernels[] = {
 
 
 //create texture for reading data in kernel
-template <class T> KernelContext prepareTexture(T* src, int stride, int texw, int texh, int thrw, int thrh) {
+template <class T> KernelContext prepareTexture(T* src, int stride, int texw, int texh, int thrw, int thrh, const CudaExecutor& ce) {
 	cudaResourceDesc resDesc {};
 	resDesc.resType = cudaResourceTypePitch2D;
 	resDesc.res.pitch2D.devPtr = src;
@@ -67,14 +67,14 @@ template <class T> KernelContext prepareTexture(T* src, int stride, int texw, in
 	cudaError_t status = cudaCreateTextureObject(&texObj, &resDesc, &texDesc, NULL);
 
 	//kernel configuration
-	dim3 threads = configThreads();
-	dim3 blocks = configBlocks(threads, thrw, thrh);
+	dim3 threads = ce.configThreads();
+	dim3 blocks = ce.configBlocks(threads, thrw, thrh);
 
 	return { texObj, blocks, threads, status };
 }
 
-template <class T> KernelContext prepareTexture(T* src, int srcStep, int texw, int texh) {
-	return prepareTexture(src, srcStep, texw, texh, texw, texh);
+template <class T> KernelContext prepareTexture(T* src, int srcStep, int texw, int texh, const CudaExecutor& ce) {
+	return prepareTexture(src, srcStep, texw, texh, texw, texh, ce);
 }
 
 
@@ -88,6 +88,10 @@ __device__ void yuv_to_rgba_func(float yf, float uf, float vf, uchar* r, uchar* 
 	*g = (uchar) rint(cu::clamp(1.164f * y - 0.392f * u - 0.813f * v, 0.0f, 255.0f));
 	*b = (uchar) rint(cu::clamp(1.164f * y + 2.017f * u, 0.0f, 255.0f));
 	*a = 0xFF;
+}
+
+__device__ float4 interp(float4 f00, float4 f01, float4 f10, float4 f11, float dx, float dy) {
+	return (1.0f - dx) * (1.0f - dy) * f00 + (1.0f - dx) * dy * f10 + dx * (1.0f - dy) * f01 + dx * dy * f11;
 }
 
 __device__ float interp(float f00, float f01, float f10, float f11, float dx, float dy) {
@@ -110,18 +114,11 @@ __device__ float tex2Dinterp(cudaTextureObject_t tex, float x, float y) {
 __device__ float4 tex2Dinterp_3(cudaTextureObject_t tex, float x, float y) {
 	float flx = floorf(x);
 	float fly = floorf(y);
-	float dx = x - flx;
-	float dy = y - fly;
 	float4 f00 = tex2D<float4>(tex, flx, fly);
 	float4 f01 = tex2D<float4>(tex, flx + 1, fly);
 	float4 f10 = tex2D<float4>(tex, flx, fly + 1);
 	float4 f11 = tex2D<float4>(tex, flx + 1, fly + 1);
-	return {
-		interp(f00.x, f01.x, f10.x, f11.x, dx, dy),
-		interp(f00.y, f01.y, f10.y, f11.y, dx, dy),
-		interp(f00.z, f01.z, f10.z, f11.z, dx, dy),
-		interp(f00.w, f01.w, f10.w, f11.w, dx, dy)
-	};
+	return interp(f00, f01, f10, f11, x - flx, y - fly);
 }
 
 
@@ -399,145 +396,145 @@ __global__ void kernel_yuv128_to_rgba8(cudaTextureObject_t texObj, uchar* rgba, 
 
 //----------- callers float4
 
-cudaError_t cu::scale_8u32f_3(uchar* src, int srcStep, int srcWidth, float4* dest, int destStep, int destWidth, int h, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, srcWidth, h, destWidth, h);
+cudaError_t cu::scale_8u32f_3(uchar* src, int srcStep, int srcWidth, float4* dest, int destStep, int destWidth, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, srcWidth, h, destWidth, h, ce);
 	cuMatf4 destMat(dest, h, destWidth, destStep);
 	kernel_scale_8u32f_3<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::warp_back_32f_3(float4* src, int srcStep, float4* dest, int destStep, int w, int h, AffineDataFloat trf, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, w, h);
+cudaError_t cu::warp_back_32f_3(float4* src, int srcStep, float4* dest, int destStep, int w, int h, AffineDataFloat trf, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, w, h, ce);
 	cuMatf4 destMat(dest, h, w, destStep);
 	kernel_warp_back_3<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, trf);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::filter_32f_h_3(float4* src, float4* dest, int step, int w, int h, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, step, w, h);
+cudaError_t cu::filter_32f_h_3(float4* src, float4* dest, int step, int w, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, step, w, h, ce);
 	cuMatf4 destMat(dest, h, w, step);
 	kernel_filter_3<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, 5, 1, 0);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::filter_32f_v_3(float4* src, float4* dest, int step, int w, int h, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, step, w, h);
+cudaError_t cu::filter_32f_v_3(float4* src, float4* dest, int step, int w, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, step, w, h, ce);
 	cuMatf4 destMat(dest, h, w, step);
 	kernel_filter_3<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, 5, 0, 1);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::unsharp_32f_3(float4* base, float4* gauss, float4* dest, int step, int w, int h, cudaStream_t cs) {
-	dim3 threads = configThreads();
-	dim3 blocks = configBlocks(threads, w, h);
+cudaError_t cu::unsharp_32f_3(float4* base, float4* gauss, float4* dest, int step, int w, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	dim3 threads = ce.configThreads();
+	dim3 blocks = ce.configBlocks(threads, w, h);
 	kernel_unsharp_3<<<blocks, threads, 0, cs>>>(base, gauss, dest, step, w, h);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::outputHost(float4* src, int srcStep, uchar* destVuyx, int destStep, int w, int h, cudaStream_t cs) {
-	dim3 threads = configThreads();
-	dim3 blocks = configBlocks(threads, w, h);
+cudaError_t cu::outputHost(float4* src, int srcStep, uchar* destVuyx, int destStep, int w, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	dim3 threads = ce.configThreads();
+	dim3 blocks = ce.configBlocks(threads, w, h);
 	kernel_output_host<<<blocks, threads, 0, cs>>>(src, srcStep, destVuyx, destStep, w, h);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::outputHostYuv(float4* src, int srcStep, uchar* destVuyx, int destStep, int w, int h, cudaStream_t cs) {
-	dim3 threads = configThreads();
-	dim3 blocks = configBlocks(threads, w, h);
+cudaError_t cu::outputHostYuv(float4* src, int srcStep, uchar* destVuyx, int destStep, int w, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	dim3 threads = ce.configThreads();
+	dim3 blocks = ce.configBlocks(threads, w, h);
 	kernel_output_host_yuv<<<blocks, threads, 0, cs>>>(src, srcStep, destVuyx, destStep, w, h);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::outputNvenc(float4* src, int srcStep, uchar* dest, int stride, int w, int h, cudaStream_t cs) {
-	dim3 threads = configThreads();
-	dim3 blocks = configBlocks(threads, w / 2, h / 2);
+cudaError_t cu::outputNvenc(float4* src, int srcStep, uchar* dest, int stride, int w, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	dim3 threads = ce.configThreads();
+	dim3 blocks = ce.configBlocks(threads, w / 2, h / 2);
 	kernel_output_nvenc<<<blocks, threads, 0, cs>>>(src, srcStep, dest, stride, w, h);
 	return cudaGetLastError();
 }
 
 //----------- callers float
 
-cudaError_t cu::input(uchar* srcYuv, int srcStep, int srcWidth, uchar* destVuyx, int destStep, int destWidth, int h, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(srcYuv, srcStep, srcWidth, h * 3);
+cudaError_t cu::input(uchar* srcYuv, int srcStep, int srcWidth, uchar* destVuyx, int destStep, int destWidth, int h, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(srcYuv, srcStep, srcWidth, h * 3, ce);
 	cuMatc destMat(destVuyx, h, destWidth, destStep);
-	kernel_input << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, destMat, srcWidth, h);
+	kernel_input<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, srcWidth, h);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::scale_8u32f(uchar* src, int srcStep, int srcWidth, float* dest, int destStep, int destWidth, int h, int* d_luma, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, srcWidth, h, destWidth, h);
+cudaError_t cu::scale_8u32f(uchar* src, int srcStep, int srcWidth, float* dest, int destStep, int destWidth, int h, int* d_luma, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, srcWidth, h, destWidth, h, ce);
 	cuMatf destMat(dest, h, destWidth, destStep);
 	cuMati lumaMat(d_luma, destWidth, 256, 256);
-	kernel_scale_8u32f << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, destMat, lumaMat);
+	kernel_scale_8u32f<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, lumaMat);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::lumaSum(int* d_luma, int w, int* h_luma, cudaStream_t cs) {
+cudaError_t cu::lumaSum(int* d_luma, int w, int* h_luma, const CudaExecutor& ce, cudaStream_t cs) {
 	cuMati lumaMat(d_luma, w, 256, 256);
-	kernel_lumaSum << <256, 32, 0, cs >> > (lumaMat);
+	kernel_lumaSum<<<256, 32, 0, cs>>>(lumaMat);
 	cudaMemcpy(h_luma, d_luma, 256ull * sizeof(int), cudaMemcpyDefault);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::warp_back_32f(float* src, int srcStep, float* dest, int destStep, int w, int h, AffineDataFloat trf, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, w, h);
+cudaError_t cu::warp_back_32f(float* src, int srcStep, float* dest, int destStep, int w, int h, AffineDataFloat trf, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, w, h, ce);
 	cuMatf destMat(dest, h, w, destStep);
-	kernel_warp_back << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, destMat, trf);
+	kernel_warp_back<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, trf);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::filter_32f_h(float* src, float* dest, int srcStep, int w, int h, size_t filterKernelIndex, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, w, h);
+cudaError_t cu::filter_32f_h(float* src, float* dest, int srcStep, int w, int h, size_t filterKernelIndex, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, w, h, ce);
 	cuMatf destMat(dest, h, w, srcStep);
-	kernel_filter << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, destMat, filterKernelIndex, 1, 0);
+	kernel_filter<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, filterKernelIndex, 1, 0);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::filter_32f_v(float* src, float* dest, int srcStep, int w, int h, size_t filterKernelIndex, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, w, h);
+cudaError_t cu::filter_32f_v(float* src, float* dest, int srcStep, int w, int h, size_t filterKernelIndex, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, w, h, ce);
 	cuMatf destMat(dest, h, w, srcStep);
-	kernel_filter << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, destMat, filterKernelIndex, 0, 1);
+	kernel_filter<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, filterKernelIndex, 0, 1);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::remap_downsize_32f(float* src, int srcStep, float* dest, int destStep, int wsrc, int hsrc, cudaStream_t cs) {
+cudaError_t cu::remap_downsize_32f(float* src, int srcStep, float* dest, int destStep, int wsrc, int hsrc, const CudaExecutor& ce, cudaStream_t cs) {
 	int wdest = wsrc / 2;
 	int hdest = hsrc / 2;
-	KernelContext ki = prepareTexture(src, srcStep, wsrc, hsrc, wdest, hdest);
+	KernelContext ki = prepareTexture(src, srcStep, wsrc, hsrc, wdest, hdest, ce);
 	cuMatf srcMat(src, hsrc, wsrc, destStep);
 	cuMatf destMat(dest, hdest, wdest, destStep);
-	kernel_remap_downsize << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, destMat, srcMat);
+	kernel_remap_downsize<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, destMat, srcMat);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::yuv_to_rgba(uchar* src, int srcStep, uchar* dest, int destStep, int w, int h, int4 index, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, w * 4, h, w, h);
-	kernel_yuv8_to_rgba8 << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, dest, destStep, w, h, index);
+cudaError_t cu::yuv_to_rgba(uchar* src, int srcStep, uchar* dest, int destStep, int w, int h, int4 index, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, w * 4, h, w, h, ce);
+	kernel_yuv8_to_rgba8<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, dest, destStep, w, h, index);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::yuv_to_rgba(float4* src, int srcStep, uchar* dest, int destStep, int w, int h, int4 index, cudaStream_t cs) {
-	KernelContext ki = prepareTexture(src, srcStep, w, h);
-	kernel_yuv128_to_rgba8 << <ki.blocks, ki.threads, 0, cs >> > (ki.texture, dest, destStep, w, h, index);
+cudaError_t cu::yuv_to_rgba(float4* src, int srcStep, uchar* dest, int destStep, int w, int h, int4 index, const CudaExecutor& ce, cudaStream_t cs) {
+	KernelContext ki = prepareTexture(src, srcStep, w, h, ce);
+	kernel_yuv128_to_rgba8<<<ki.blocks, ki.threads, 0, cs>>>(ki.texture, dest, destStep, w, h, index);
 	cudaDestroyTextureObject(ki.texture);
 	return cudaGetLastError();
 }
 
-cudaError_t cu::pyramidAdjust(float* pyramid, int step, int w, int h, float* gamma, cudaStream_t cs) {
+cudaError_t cu::pyramidAdjust(float* pyramid, int step, int w, int h, float* gamma, const CudaExecutor& ce, cudaStream_t cs) {
 	cuMatf pyrMat(pyramid, h, w, step);
-	dim3 threads = configThreads();
-	dim3 blocks = configBlocks(threads, w, h);
-	kernel_pyr_adjust << <blocks, threads, 0, cs >> > (pyrMat, gamma);
+	dim3 threads = ce.configThreads();
+	dim3 blocks = ce.configBlocks(threads, w, h);
+	kernel_pyr_adjust<<<blocks, threads, 0, cs>>>(pyrMat, gamma);
 	return cudaGetLastError();
 }

@@ -20,24 +20,22 @@
 #include "cuDeshaker.cuh"
 #include "cuKernels.cuh"
 #include "ImageClasses.hpp"
-#include "ErrorLogger.hpp"
 #include "DeviceInfoBase.hpp"
 
 #include <algorithm>
+
+using namespace cu;
 
 //parameter structure used in device code
 //all values must be initialized to be used as __constant__ variable in device code, no constructor calls
 __constant__ CoreData d_core;
 
 
-//number of threads for reading textures is set via init function
-uint numCudaThreads = 0;
-
-dim3 configThreads() {
+dim3 CudaExecutor::configThreads() const {
 	return { numCudaThreads, numCudaThreads };
 }
 
-dim3 configBlocks(dim3 threads, int width, int height) {
+dim3 CudaExecutor::configBlocks(dim3 threads, int width, int height) const {
 	uint bx = (width + threads.x - 1) / threads.x;
 	uint by = (height + threads.y - 1) / threads.y;
 	return { bx, by };
@@ -51,12 +49,6 @@ int3 CudaExecutor::computeThreads() const {
 	int rows = std::max(mData.iw, 6);
 	int ws = props.warpSize;
 	return { ws / rows, rows };
-}
-
-static void handleStatus(cudaError_t status, std::string&& title) {
-	if (status != cudaSuccess) {
-		errorLogger().logError(title + ": " + cudaGetErrorString(status));
-	}
 }
 
 static cudaTextureObject_t prepareComputeTexture(float* src, int w, int h, int pitch) {
@@ -75,7 +67,7 @@ static cudaTextureObject_t prepareComputeTexture(float* src, int w, int h, int p
 	texDesc.filterMode = cudaFilterModePoint;
 
 	cudaTextureObject_t texObj;
-	handleStatus(cudaCreateTextureObject(&texObj, &resDesc, &texDesc, NULL), "error @compute 10");
+	handleStatus(cudaCreateTextureObject(&texObj, &resDesc, &texDesc, NULL), "error @compute");
 	return texObj;
 }
 
@@ -94,7 +86,7 @@ void ComputeTextures::destroy() const {
 
 //allocate cuda memory and store pointers
 template <class T> void allocSafe(T* ptr, size_t size) {
-	handleStatus(cudaMalloc(ptr, size), "error @init allocating memory");
+	handleStatus(cudaMalloc(ptr, size), "error allocating memory");
 }
 
 //write image from device to disk for debugging
@@ -249,7 +241,7 @@ void CudaExecutor::init() {
 	cudaFree(d_ptrf4);
 
 	size_t memtotal, memfree1, memfree2;
-	handleStatus(cudaMemGetInfo(&memfree1, &memtotal), "error @init #30");
+	handleStatus(cudaMemGetInfo(&memfree1, &memtotal), "error @init");
 
 	//allocate input frame storage with proper cuda stride
 	h_input = ImageYuv(mData.h, mData.w, mData.stride);
@@ -257,7 +249,7 @@ void CudaExecutor::init() {
 
 	//pin memory of transfer object
 	registeredMemPtr = h_input.data();
-	handleStatus(cudaHostRegister(registeredMemPtr, h_input.sizeInBytes(), cudaHostRegisterDefault), "error @init #31");
+	handleStatus(cudaHostRegister(registeredMemPtr, h_input.sizeInBytes(), cudaHostRegisterDefault), "error @init");
 
 	//allocate image pyramids, all the same strided width but increasingly shorter
 	//number of rows through all three pyramids, Y, DX, DY
@@ -266,7 +258,7 @@ void CudaExecutor::init() {
 
 	//allocate debug storage
 	allocSafe(&debugData.d_data, debugData.maxSize);
-	handleStatus(cudaMemset(debugData.d_data, 0, debugData.maxSize), "error @init #32");
+	handleStatus(cudaMemset(debugData.d_data, 0, debugData.maxSize), "error @init");
 
 	//allocate frameResult arrays
 	allocSafe(&d_results, sizeof(CudaPointResult) * mData.resultCount);
@@ -309,21 +301,21 @@ void CudaExecutor::init() {
 	std::vector<float4> bg(w * h, bgval);
 	//write to static background
 	size_t siz = w * sizeof(float4);
-	handleStatus(cudaMemcpy2D(out.background, mData.strideFloat4, bg.data(), siz, siz, h, cudaMemcpyDefault), "error @init 60");
+	handleStatus(cudaMemcpy2D(out.background, mData.strideFloat4, bg.data(), siz, siz, h, cudaMemcpyDefault), "error @init");
 	//write to first image
-	handleStatus(cudaMemcpy2D(out.warped, mData.strideFloat4, bg.data(), siz, siz, h, cudaMemcpyDefault), "error @init 61");
+	handleStatus(cudaMemcpy2D(out.warped, mData.strideFloat4, bg.data(), siz, siz, h, cudaMemcpyDefault), "error @init");
 
 	//set up cuda streams
 	cs.assign(2, 0);
 	for (size_t i = 0; i < cs.size(); i++) {
-		handleStatus(cudaStreamCreate(&cs[i]), "error @init #70");
+		handleStatus(cudaStreamCreate(&cs[i]), "error @init");
 	}
 
 	//set up compute kernel
 	allocSafe(&d_interrupt, 1);
 
 	//memory statistics
-	handleStatus(cudaMemGetInfo(&memfree2, &memtotal), "error @init #80");
+	handleStatus(cudaMemGetInfo(&memfree2, &memtotal), "error @init");
 	mData.cudaMemTotal = memtotal;
 	mData.cudaMemUsed = memfree1 - memfree2;
 
@@ -332,8 +324,8 @@ void CudaExecutor::init() {
 	cudaMemcpyToSymbol(coreptr, &mData, sizeof(mData));
 
 	//final error checks
-	handleStatus(cudaDeviceSynchronize(), "error @init #90");
-	handleStatus(cudaGetLastError(), "error @init #92");
+	handleStatus(cudaDeviceSynchronize(), "error @init");
+	handleStatus(cudaGetLastError(), "error @init");
 }
 
 
@@ -348,16 +340,16 @@ Image8& CudaExecutor::inputDestination(int64_t frameIndex) {
 
 //copy yuv input to device
 void CudaExecutor::inputData(int64_t frameIndex) {
-	handleStatus(cudaMemcpy(d_input, h_input.data(), h_input.sizeInBytes(), cudaMemcpyDefault), "error @input #10");
+	handleStatus(cudaMemcpy(d_input, h_input.data(), h_input.sizeInBytes(), cudaMemcpyDefault), "error @input");
 	cudaError_t err;
 
 	int64_t idx = frameIndex % mData.bufferCount;
 	frameIndizes[idx] = frameIndex;
 	unsigned char* d_ptr = d_vuyxData + idx * mData.stride4 * mData.h;
-	err = cu::input(d_input, mData.stride, mData.w, d_ptr, mData.stride4, mData.w * 4, mData.h);
+	err = input(d_input, mData.stride, mData.w, d_ptr, mData.stride4, mData.w * 4, mData.h, *this);
 
-	handleStatus(err, "error @input #11");
-	handleStatus(cudaGetLastError(), "error @input #12");
+	handleStatus(err, "error @input");
+	handleStatus(cudaGetLastError(), "error @input");
 }
 
 
@@ -369,7 +361,7 @@ void CudaExecutor::createPyramidLevels(float* pyrStart, int strideFloatCount, in
 	float* src = pyrStart;
 	float* dest = pyrStart + 1ull * strideFloatCount * h;
 	for (int z = 1; z <= mData.zMax; z++) {
-		cu::remap_downsize_32f(src, strideFloatCount, dest, strideFloatCount, w, h);
+		remap_downsize_32f(src, strideFloatCount, dest, strideFloatCount, w, h, *this);
 		w /= 2;
 		h /= 2;
 		src = dest;
@@ -402,20 +394,20 @@ void CudaExecutor::createPyramid(int64_t frameIndex, std::span<int> hist, Affine
 	//first level of pyramid Y data
 	if (warp) {
 		cudaMemset(pyrStart, 0, 1ull * mData.strideFloat * mData.pyramidRowCount);
-		cu::scale_8u32f(vuyxStart, mData.stride4, w * 4, d_bufferH, strideFloatCount, w, h, d_luma);
-		cu::warp_back_32f(d_bufferH, strideFloatCount, pyrStart, strideFloatCount, w, h, trf);
+		scale_8u32f(vuyxStart, mData.stride4, w * 4, d_bufferH, strideFloatCount, w, h, d_luma, *this);
+		warp_back_32f(d_bufferH, strideFloatCount, pyrStart, strideFloatCount, w, h, trf, *this);
 
 	} else {
-		cu::scale_8u32f(vuyxStart, mData.stride4, w * 4, pyrStart, strideFloatCount, w, h, d_luma);
-		cu::filter_32f_h(pyrStart, d_bufferH, strideFloatCount, w, h, 0);
-		cu::filter_32f_v(d_bufferH, pyrStart, strideFloatCount, w, h, 0);
+		scale_8u32f(vuyxStart, mData.stride4, w * 4, pyrStart, strideFloatCount, w, h, d_luma, *this);
+		filter_32f_h(pyrStart, d_bufferH, strideFloatCount, w, h, 0, *this);
+		filter_32f_v(d_bufferH, pyrStart, strideFloatCount, w, h, 0, *this);
 	}
 
 	//lower levels
 	createPyramidLevels(pyrStart, strideFloatCount, w, h);
 
-	cu::lumaSum(d_luma, mData.w, hist.data());
-	handleStatus(cudaGetLastError(), "error @pyramid #2");
+	lumaSum(d_luma, mData.w, hist.data(), *this);
+	handleStatus(cudaGetLastError(), "error @pyramid");
 }
 
 void CudaExecutor::adjustPyramid(int64_t frameIndex, std::span<float> lutGamma) {
@@ -423,10 +415,10 @@ void CudaExecutor::adjustPyramid(int64_t frameIndex, std::span<float> lutGamma) 
 	int strideFloatCount = mData.strideFloat / sizeof(float);
 	float* pyrStart = d_pyrData + pyrIdx * mData.pyramidRowCount * strideFloatCount;
 
-	handleStatus(cudaMemcpy(d_lutGamma, lutGamma.data(), lutGamma.size() * sizeof(float), cudaMemcpyDefault), "error @adjust #1");
-	cu::pyramidAdjust(pyrStart, strideFloatCount, mData.w, mData.h, d_lutGamma);
+	handleStatus(cudaMemcpy(d_lutGamma, lutGamma.data(), lutGamma.size() * sizeof(float), cudaMemcpyDefault), "error @adjust");
+	pyramidAdjust(pyrStart, strideFloatCount, mData.w, mData.h, d_lutGamma, *this);
 	createPyramidLevels(pyrStart, strideFloatCount, mData.w, mData.h);
-	handleStatus(cudaGetLastError(), "error @adjust #2");
+	handleStatus(cudaGetLastError(), "error @adjust");
 }
 
 
@@ -444,7 +436,7 @@ void CudaExecutor::computeStart(int64_t frameIndex, std::span<PointResult> resul
 	computeTexture.create(pyrIdx, pyrIdxPrev, d_pyrData, mData);
 
 	//reset computed flags
-	handleStatus(cudaMemsetAsync(d_results, 0, sizeof(CudaPointResult) * mData.resultCount, cs[0]), "error @compute #20");
+	handleStatus(cudaMemsetAsync(d_results, 0, sizeof(CudaPointResult) * mData.resultCount, cs[0]), "error @compute");
 
 	//issue the call
 	ComputeKernelParam param = { 
@@ -460,12 +452,12 @@ void CudaExecutor::computeStart(int64_t frameIndex, std::span<PointResult> resul
 	kernelComputeCall(param, computeTexture, d_results);
 
 	//cudaStreamQuery(cs[0]);
-	handleStatus(cudaGetLastError(), "error @compute #20");
+	handleStatus(cudaGetLastError(), "error @compute");
 }
 
 void CudaExecutor::computeTerminate(int64_t frameIndex, std::span<PointResult> results) {
 	//reset interrupt signal
-	handleStatus(cudaMemsetAsync(d_interrupt, 0, sizeof(char), cs[1]), "error @compute #50");
+	handleStatus(cudaMemsetAsync(d_interrupt, 0, sizeof(char), cs[1]), "error @compute");
 
 	//restart kernel
 	ComputeKernelParam param = {
@@ -481,7 +473,7 @@ void CudaExecutor::computeTerminate(int64_t frameIndex, std::span<PointResult> r
 	kernelComputeCall(param, computeTexture, d_results);
 
 	//get results from device
-	handleStatus(cudaMemcpy(h_results.data(), d_results, sizeof(CudaPointResult) * mData.resultCount, cudaMemcpyDefault), "error @compute #100");
+	handleStatus(cudaMemcpy(h_results.data(), d_results, sizeof(CudaPointResult) * mData.resultCount, cudaMemcpyDefault), "error @compute");
 
 	//translate to host structure
 	for (int i = 0; i < mData.resultCount; i++) {
@@ -494,7 +486,7 @@ void CudaExecutor::computeTerminate(int64_t frameIndex, std::span<PointResult> r
 
 	//shutdown
 	computeTexture.destroy();
-	handleStatus(cudaGetLastError(), "error @compute #100");
+	handleStatus(cudaGetLastError(), "error @compute");
 }
 
 
@@ -505,7 +497,7 @@ void CudaExecutor::computeTerminate(int64_t frameIndex, std::span<PointResult> r
 void CudaExecutor::outputData(int64_t frameIndex, AffineDataFloat trf) {
 	//ConsoleTimer timer;
 	//interrupt compute kernel
-	handleStatus(cudaMemsetAsync(d_interrupt, 1, sizeof(char), cs[1]), "error @output #90");
+	handleStatus(cudaMemsetAsync(d_interrupt, 1, sizeof(char), cs[1]), "error @output");
 
 	int h = mData.h;
 	int w = mData.w;
@@ -518,19 +510,19 @@ void CudaExecutor::outputData(int64_t frameIndex, AffineDataFloat trf) {
 	//start of input yuv data
 	unsigned char* vuyxSrc = d_vuyxData + idx * frameSize4;
 
-	cu::scale_8u32f_3(vuyxSrc, mData.stride4, w * 4, out.start, strideFloat4N, w, h, cs[1]);
+	scale_8u32f_3(vuyxSrc, mData.stride4, w * 4, out.start, strideFloat4N, w, h, *this, cs[1]);
 	//fill static background when requested
 	if (mData.bgmode == BackgroundMode::COLOR) {
-		handleStatus(cudaMemcpyAsync(out.warped, out.background, 1ull * mData.strideFloat4 * h, cudaMemcpyDefault, cs[1]), "error @output #91");
+		handleStatus(cudaMemcpyAsync(out.warped, out.background, 1ull * mData.strideFloat4 * h, cudaMemcpyDefault, cs[1]), "error @output");
 	}
 	//warp input
-	cu::warp_back_32f_3(out.start, strideFloat4N, out.warped, strideFloat4N, w, h, trf, cs[1]);
+	warp_back_32f_3(out.start, strideFloat4N, out.warped, strideFloat4N, w, h, trf, *this, cs[1]);
 	//first filter pass
-	cu::filter_32f_h_3(out.warped, out.filterH, strideFloat4N, w, h, cs[1]);
+	filter_32f_h_3(out.warped, out.filterH, strideFloat4N, w, h, *this, cs[1]);
 	//second filter pass
-	cu::filter_32f_v_3(out.filterH, out.filterV, strideFloat4N, w, h, cs[1]);
+	filter_32f_v_3(out.filterH, out.filterV, strideFloat4N, w, h, *this, cs[1]);
 	//combine unsharp mask
-	cu::unsharp_32f_3(out.warped, out.filterV, out.output, strideFloat4N, w, h, cs[1]);
+	unsharp_32f_3(out.warped, out.filterV, out.output, strideFloat4N, w, h, *this, cs[1]);
 
 	//writeDeviceDataToImage(out.output, h, w, strideFloat4N, "f:/test.bmp");
 	//writeText(std::to_string(frameIndex), 10, 50, out.output, mData.strideFloat4);
@@ -542,23 +534,23 @@ void CudaExecutor::getOutput(int64_t frameIndex, Image8& image) const {
 	cudaError_t err = cudaSuccess;
 
 	if (image.imageType() == ImageType::VUYX) {
-		err = cu::outputHost(out.output, srcStep, d_output, mData.stride4, mData.w, mData.h, cs[1]);
-		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @output #92");
+		err = outputHost(out.output, srcStep, d_output, mData.stride4, mData.w, mData.h, *this, cs[1]);
+		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @output");
 
 	} else if (image.imageType() == ImageType::YUV) {
-		err = cu::outputHostYuv(out.output,srcStep, d_output, mData.w, mData.w, mData.h, cs[1]);
-		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.w, mData.w, mData.h * 3ull, cudaMemcpyDefault, cs[1]), "error @output #93");
+		err = outputHostYuv(out.output,srcStep, d_output, mData.w, mData.w, mData.h, *this, cs[1]);
+		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.w, mData.w, mData.h * 3ull, cudaMemcpyDefault, cs[1]), "error @output");
 
 	} else if (image.colorBase() == ColorBase::RGB) {
 		auto idx = image.colorIndex();
-		err = cu::yuv_to_rgba(out.output, srcStep, d_output, mData.stride4, mData.w, mData.h, { idx[0], idx[1], idx[2], idx[3] }, cs[1]);
-		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @output #94");
+		err = yuv_to_rgba(out.output, srcStep, d_output, mData.stride4, mData.w, mData.h, { idx[0], idx[1], idx[2], idx[3] }, *this, cs[1]);
+		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @output");
 	}
 
 	image.setIndex(frameIndex);
-	handleStatus(err, "error @output #95");
-	handleStatus(cudaStreamSynchronize(cs[1]), "error @output #96");
-	handleStatus(cudaGetLastError(), "error @output #97");
+	handleStatus(err, "error @output");
+	handleStatus(cudaStreamSynchronize(cs[1]), "error @output");
+	handleStatus(cudaGetLastError(), "error @output");
 }
 
 //get output data in nv12 format
@@ -569,19 +561,19 @@ bool CudaExecutor::getOutput(int64_t frameIndex, Image8& image, int nv12stride, 
 
 	if (cudaNv12ptr == nullptr) {
 		assert(image.imageType() == ImageType::NV12 && "invalid frame format");
-		err = cu::outputNvenc(out.output, srcStep, d_output, image.stride(), mData.w, mData.h, cs[1]);
-		handleStatus(cudaMemcpyAsync(image.data(), d_output, image.sizeInBytes(), cudaMemcpyDefault, cs[1]), "error @output #100");
+		err = outputNvenc(out.output, srcStep, d_output, image.stride(), mData.w, mData.h, *this, cs[1]);
+		handleStatus(cudaMemcpyAsync(image.data(), d_output, image.sizeInBytes(), cudaMemcpyDefault, cs[1]), "error @output");
 		needsCopy = true;
 
 	} else {
-		err = cu::outputNvenc(out.output, srcStep, cudaNv12ptr, nv12stride, mData.w, mData.h, cs[1]);
+		err = outputNvenc(out.output, srcStep, cudaNv12ptr, nv12stride, mData.w, mData.h, *this, cs[1]);
 		needsCopy = false;
 	}
 
 	image.setIndex(frameIndex);
-	handleStatus(err, "error @output #101");
-	handleStatus(cudaStreamSynchronize(cs[1]), "error @output #102");
-	handleStatus(cudaGetLastError(), "error @output #103");
+	handleStatus(err, "error @output");
+	handleStatus(cudaStreamSynchronize(cs[1]), "error @output");
+	handleStatus(cudaGetLastError(), "error @output");
 	return needsCopy;
 }
 
@@ -599,27 +591,31 @@ void CudaExecutor::getInput(int64_t frameIndex, Image8& image) const {
 
 	} else if (image.colorBase() == ColorBase::RGB) {
 		std::span<int> idx = image.colorIndex();
-		err = cu::yuv_to_rgba(d_src, mData.stride4, d_output, mData.stride4, mData.w, mData.h, { idx[0], idx[1], idx[2], idx[3] }, cs[1]);
+		err = yuv_to_rgba(d_src, mData.stride4, d_output, mData.stride4, mData.w, mData.h, { idx[0], idx[1], idx[2], idx[3] }, *this, cs[1]);
 		ptr = d_output;
 	}
 
 	image.setIndex(frameIndex);
-	handleStatus(err, "error @getInput #10");
-	handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), ptr, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @getInput #11");
-	handleStatus(cudaStreamSynchronize(cs[1]), "error @getInput #12");
-	handleStatus(cudaGetLastError(), "error @getInput #13");
+	handleStatus(err, "error @getInput");
+	handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), ptr, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @getInput");
+	handleStatus(cudaStreamSynchronize(cs[1]), "error @getInput");
+	handleStatus(cudaGetLastError(), "error @getInput");
 }
 
-void CudaExecutor::cudaGetPyramid(int64_t frameIndex, float* data) const {
+Matf CudaExecutor::getPyramid(int64_t frameIndex) const {
+	Matf out = Matf::allocate(mData.pyramidRowCount, mData.w);
 	int pyrIdx = frameIndex % mData.pyramidCount;
 	float* devptr = d_pyrData + pyrIdx * mData.pyramidRowCount * mData.strideFloat / sizeof(float);
 	size_t wbytes = mData.w * sizeof(float);
-	handleStatus(cudaMemcpy2D(data, wbytes, devptr, mData.strideFloat, wbytes, mData.pyramidRowCount, cudaMemcpyDefault), "error @getPyramid");
+	handleStatus(cudaMemcpy2D(out.data(), wbytes, devptr, mData.strideFloat, wbytes, mData.pyramidRowCount, cudaMemcpyDefault), "error @getPyramid");
+	return out;
 }
 
-void CudaExecutor::cudaGetTransformedOutput(float* warpedData, size_t h, size_t w) const {
-	size_t wbytes = w * sizeof(float);
-	handleStatus(cudaMemcpy2D(warpedData, wbytes, out.warped, mData.strideFloat4, wbytes, mData.h, cudaMemcpyDefault), "error @transformedOutput");
+Matf CudaExecutor::getTransformedOutput() const {
+	Matf warped = Matf::allocate(mData.h, mData.w * 4ull);
+	size_t wbytes = mData.w * 4ull * sizeof(float);
+	handleStatus(cudaMemcpy2D(warped.data(), wbytes, out.warped, mData.strideFloat4, wbytes, mData.h, cudaMemcpyDefault), "error @transformedOutput");
+	return warped;
 }
 
 
@@ -629,7 +625,7 @@ void CudaExecutor::cudaGetTransformedOutput(float* warpedData, size_t h, size_t 
 
 void CudaExecutor::getDebugData(const std::string& imageFile, std::function<void(size_t, size_t, double*)> fcn) {
 	std::vector<double> data(debugData.maxSize / sizeof(double));
-	handleStatus(cudaMemcpy(data.data(), debugData.d_data, debugData.maxSize, cudaMemcpyDefault), "error @shutdown #5 copy debug data");
+	handleStatus(cudaMemcpy(data.data(), debugData.d_data, debugData.maxSize, cudaMemcpyDefault), "error @shutdown");
 
 	double* ptr = data.data() + 1;
 	double* ptrEnd = data.data() + size_t(data[0]) + 1;
@@ -665,20 +661,20 @@ void CudaExecutor::getDebugData(const std::string& imageFile, std::function<void
 
 CudaExecutor::~CudaExecutor() {
 	//unregister memory
-	handleStatus(cudaHostUnregister(registeredMemPtr), "error @shutdown #10 unregister");
+	handleStatus(cudaHostUnregister(registeredMemPtr), "error @shutdown");
 
 	//delete device memory
 	void* d_arr[] = { d_input, d_results, d_vuyxData, d_output, out.data, d_pyrData, d_bufferH, d_bufferV, debugData.d_data, d_interrupt, d_luma, d_lutGamma };
 	for (void* ptr : d_arr) {
-		handleStatus(cudaFree(ptr), "error @shutdown #20 delete memory");
+		handleStatus(cudaFree(ptr), "error @shutdown");
 	}
 
 	//delete streams
 	for (int i = 0; i < cs.size(); i++) {
-		handleStatus(cudaStreamDestroy(cs[i]), "error @shutdown #30 delete streams");
+		handleStatus(cudaStreamDestroy(cs[i]), "error @shutdown");
 	}
 
 	//do not reset device while nvenc is still active
 	//handleStatus(cudaDeviceReset(), "error @shutdown #90");
-	handleStatus(cudaGetLastError(), "error @shutdown #50");
+	handleStatus(cudaGetLastError(), "error @shutdown");
 }

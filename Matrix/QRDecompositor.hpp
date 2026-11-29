@@ -163,8 +163,8 @@ public:
 		Mat<T> d = Mat<T>::zeros(m, 1);
 
 		T norm = (T) 1;
-		int i = 0;
-		while (norm > std::numeric_limits<T>::epsilon() && i < 500) {
+		int idx = 0;
+		while (norm > std::numeric_limits<T>::epsilon() && idx < 500) {
 			//decompose qr
 			compute();
 
@@ -179,7 +179,7 @@ public:
 					Anew.at(r, c) = Anew.at(c, r) = sum;
 				}
 			}
-			std::swap(Anew.array, A.array);
+			std::swap(Anew, A);
 
 			//see if iteration has reached stable state
 			norm = (T) 0;
@@ -190,7 +190,7 @@ public:
 				d.at(i, 0) = dnew;
 			}
 
-			i++;
+			idx++;
 		}
 		return d;
 	}

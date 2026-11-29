@@ -27,7 +27,7 @@ int main() {
 	std::vector<std::string> argsLines = {
 		/*0*/ "-info",
 		/*1*/ "-i d:/VideoTest/example.mp4 -o f:/videoOut.mp4 -bgmode color -y -verbose",
-		/*2*/ "-device 1 -i d:/VideoTest/02short.mp4 -o d:/videoTest/out/raw02.nv12 -y",
+		/*2*/ "-device 1 -i d:/VideoTest/02short.mp4 -o f:/videoOut.mp4 -y -mode 2",
 		/*3*/ "-i d:/VideoTest/example.mp4 -o f:/videoOut.mp4 -bgmode color -y -zoom -8 -device 1 -enc nvenc:h264 -verbose -mode 0",
 		/*4*/ "-i d:/VideoTest/02.mp4 -o f:/videoOut.mp4 -y -device 2 -enc ffmpeg:h264",
 		/*5*/ "-device 2 -i f:/pic/input.mp4 -o f:/videoOut.mp4 -y",
@@ -44,7 +44,7 @@ int main() {
 		/*16*/ "-i d:/VideoTest/02small.mkv -o f:/videoOut.mp4 -device 1 -y -quiet",
 	};
 	
-	int idx = 0;
+	int idx = 2;
 	std::string argsLine = argsLines[idx];
 	std::cout << "------- TestCuvista -------" << std::endl;
 	std::cout << "------- params: " << argsLine << std::endl << std::endl;

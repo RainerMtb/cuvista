@@ -17,21 +17,8 @@
  */
 
 #include "CudaFrame.hpp"
-#include "DeviceInfo.hpp"
 #include "MovieFrame.hpp"
 
 CudaFrame::CudaFrame(MainData& data, DeviceInfoBase& deviceInfo, MovieFrame& frame, ThreadPoolBase& pool) :
 	CudaExecutor(data, deviceInfo, frame, pool)
 {}
-
-Matf CudaFrame::getPyramid(int64_t frameIndex) const {
-	Matf out = Matf::allocate(mData.pyramidRowCount, mData.w);
-	cudaGetPyramid(frameIndex, out.data());
-	return out;
-}
-
-Matf CudaFrame::getTransformedOutput() const {
-	Matf warped = Mat<float>::allocate(mData.h, mData.w * 4ull);
-	cudaGetTransformedOutput(warped.data(), warped.rows(), warped.cols());
-	return warped;
-}

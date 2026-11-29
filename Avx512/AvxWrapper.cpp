@@ -26,8 +26,6 @@ V16f::V16f() : a { _mm512_setzero_ps() } {}
 
 V16f::V16f(float a) : a { _mm512_set1_ps(a) } {}
 
-V16f::V16f(__m512 a) : a { a } {}
-
 V16f::V16f(float v0, float v1, float v2, float v3, float v4, float v5, float v6, float v7, float v8, float v9, float v10, float v11, float v12, float v13, float v14, float v15) :
 	a { _mm512_setr_ps(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15) } {}
 
@@ -108,7 +106,9 @@ V16f V16f::rot(int i) const {
 	return _mm512_permutex2var_ps(a, idx, a);
 }
 
-V16f::operator __m512() const { return a; }
+V16f::operator __m512() const { 
+	return a; 
+}
 
 //convert individual vectors in float for Y U V to one vector holding uchar packed RGB
 void V16f::yuvToRgbaPacked(V16f y, V16f u, V16f v, unsigned char* dest, V16f fu, V16f fv) {
@@ -133,8 +133,6 @@ V8d::V8d() : a { _mm512_setzero_pd() } {}
 V8d::V8d(double a) : a { _mm512_set1_pd(a) } {}
 
 V8d::V8d(double a, double b) : V8d(a, b, a, b, a, b, a, b) {}
-
-V8d::V8d(__m512d a) : a { a } {}
 
 V8d::V8d(__m256 a) : a { _mm512_cvtps_pd(a) } {}
 
@@ -211,7 +209,9 @@ V8d V8d::rot(int i) const {
 	return _mm512_permutex2var_pd(a, idx, a);
 }
 
-V8d::operator __m512d() const { return a; }
+V8d::operator __m512d() const { 
+	return a; 
+}
 
 //compute similar transform using avx
 AffineSolverAvx512::AffineSolverAvx512(ThreadPoolBase& threadPool, size_t maxPoints) :

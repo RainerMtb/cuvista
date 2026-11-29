@@ -275,7 +275,7 @@ protected:
 		return dimIdx == 0 ? rows() : cols();
 	}
 
-	T interpFuncCubic(const T* p, float x) const {
+	template <class R, class X = T> X interpFuncCubic(const X* p, R x) const {
 		return p[1] + 0.5f * x * (p[2] - p[0] + x * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] + x * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
 	}
 
@@ -525,6 +525,11 @@ public:
 		return w * sizeof(T);
 	}
 
+	//stride in elements
+	virtual int stride() const {
+		return (int) (strideInBytes() / sizeof(T));
+	}
+
 	//number of rows
 	virtual size_t rows() const {
 		return h;
@@ -745,8 +750,12 @@ public:
 
 	//value from mat or default value when out of bounds
 	const T& atOrElse(int row, int col, const T& defaultValue) const {
-		if (row >= 0 && col >= 0 && this->isValidIndex(row, col)) return at(row, col);
-		else return defaultValue;
+		if (row >= 0 && col >= 0 && row < rows() && col < cols()) {
+			return at(row, col);
+
+		} else {
+			return defaultValue;
+		}
 	}
 
 	Mat<T> abs() const { return unaryOp([] (T f) { return std::abs(f); }); }
@@ -970,13 +979,13 @@ public:
 
 	//copy data directly from input array
 	Mat<T>& setData(const Mat<T>& input) {
-		assert(this->numel() == input.numel() && "data size mismatch");
-		std::copy_n(input.data(), input.numel(), this->data());
+		assert(numel() == input.numel() && "data size mismatch");
+		std::copy_n(input.data(), input.numel(), data());
 		return *this;
 	}
 
 	Mat<T> setData(T value) {
-		std::fill_n(this->data(), this->numel(), value);
+		std::fill_n(data(), numel(), value);
 		return *this;
 	}
 
@@ -1031,7 +1040,7 @@ public:
 
 	template <class R = T> bool operator != (const Mat<R>& other) const { return compare(other) != 0; }
 
-	explicit operator bool() const { return this->numel() > 0; }
+	explicit operator bool() const { return numel() > 0; }
 
 	Mat<T> operator + (const Mat<T>& b) { return plus(b); }
 
@@ -1113,12 +1122,12 @@ public:
 		return interpFunc<R, X>(ix, iy, dx, dy);
 	}
 
-	T interpBicubic(float x, float y) const {
-		float flx = std::floor(x), fly = std::floor(y);
-		float dx = x - flx, dy = y - fly;
-		size_t ix = size_t(flx), iy = size_t(fly);
-		T work[4];
-		T results[4];
+	template <class R, class X = T> X interpBicubic(R x, R y) const {
+		R flx = std::floor(x), fly = std::floor(y);
+		R dx = x - flx, dy = y - fly;
+		int64_t ix = flx, iy = fly;
+		X work[4];
+		X results[4];
 
 		if (ix > 0 && ix < w - 2 && iy > 0 && iy < h - 2) {
 			for (size_t r = 0; r < 4; r++) {
@@ -1126,18 +1135,18 @@ public:
 			}
 
 		} else {
-			for (size_t r = 0; r < 4; r++) {
-				size_t row = std::clamp(iy - 1 + r, 0ull, h - 1);
-				for (size_t c = 0; c < 4; c++) {
-					size_t col = std::clamp(ix - 1 + c, 0ull, w - 1);
+			for (int64_t r = 0; r < 4; r++) {
+				int64_t row = std::clamp<int64_t>(iy - 1 + r, 0, h - 1);
+				for (int64_t c = 0; c < 4; c++) {
+					int64_t col = std::clamp<int64_t>(ix - 1 + c, 0, w - 1);
 					work[c] = at(row, col);
 				}
 				results[r] = interpFuncCubic(work, dx);
 			}
 		}
 
-		T final = interpFuncCubic(results, dy);
-		return std::clamp(final, 0.0f, 1.0f);
+		X final = interpFuncCubic(results, dy);
+		return final;
 	}
 
 	Mat<T> filter(const Mat<T>& f, ThreadPoolBase& pool = defaultPool) const {
@@ -1257,24 +1266,25 @@ public:
 
 	//concat all columns into one
 	Mat<T> flatToCol() const {
-		return reshape(this->numel(), 1);
+		return reshape(numel(), 1);
 	}
 
 	//concat by rows into one
 	Mat<T> flatToRow() const {
-		return reshape(1, this->numel());
+		return reshape(1, numel());
 	}
 
 	Mat<T> reshape(size_t rows, size_t cols) const {
-		assert(rows * cols == this->numel() && "new matrix must have same number of values");
-		return generate(rows, cols, [this, rows] (size_t r, size_t c) {
+		assert(rows * cols == numel() && "new matrix must have same number of values");
+		return generate(rows, cols, [&] (size_t r, size_t c) {
 			size_t idx = c * rows + r;
-			return at(idx % this->rows(), idx / this->rows());
+			size_t h = this->rows();
+			return at(idx % h, idx / h);
 		});
 	}
 
 	Mat<T> repeat(size_t copiesVert, size_t copiesHorz) const {
-		return generate(rows() * copiesVert, cols() * copiesHorz, [this] (size_t r, size_t c) { return at(r % rows(), c % cols()); });
+		return generate(rows() * copiesVert, cols() * copiesHorz, [&] (size_t r, size_t c) { return at(r % rows(), c % cols()); });
 	}
 
 	//take part of this mat as a copy for a new mat
@@ -1376,7 +1386,7 @@ public:
 
 	//construct in non owning memory
 	static StridedMat<T> fromData(void* array, size_t rows, size_t cols, size_t strideInBytes) {
-		T* ptr = (T*) array;
+		T* ptr = static_cast<T*>(array);
 		return StridedMat<T>(ptr, rows, cols, strideInBytes);
 	}
 

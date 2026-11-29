@@ -27,14 +27,13 @@
 #include <vector>
 #include <string>
 #include <fstream>
+#include <source_location>
 
- //define device functions here to avoid red underlines
+#include "Mat.hpp"
+
+
 void __syncthreads();
 void __trap();
-long long int clock64();
-float __saturatef(float);
-double min(double, double);
-double max(double, double);
 
 namespace cu {
 	//check if first thread is running
@@ -64,14 +63,22 @@ namespace cu {
 
 	//-----------------------------------
 	//matrix implementation in device code
-	template <class T> class Mat {
+	template <class T> class cuMat {
 
 	public:
 		int h, w, stride;
 		T* data;
 
-		__host__ __device__ Mat(T* data, int h, int w, int stride) :
+		__host__ __device__ cuMat(T* data, int h, int w, int stride) :
 			data { data }, h { h }, w { w }, stride { stride }
+		{}
+
+		__host__ __device__ cuMat(void* data, int h, int w, int stride) :
+			cuMat(static_cast<T*>(data), h, w, stride)
+		{}
+
+		__host__ __device__ cuMat() :
+			data { nullptr }, h { 0 }, w { 0 }, stride { 0 }
 		{}
 
 		__device__ T& at(int row, int col) {
@@ -94,6 +101,10 @@ namespace cu {
 			return data + row * stride + col;
 		}
 
+		__host__ __device__ size_t strideInBytes() const {
+			return stride * sizeof(T);
+		}
+
 		__device__ T* row(int row) {
 			assert(row >= 0 && row < h);
 			return data + row * stride;
@@ -110,7 +121,7 @@ namespace cu {
 				fmt[4] = (char) (48 + d % 10);
 				for (int r = 0; r < h && r < 80; r++) {
 					for (int c = 0; c < w && c < 30; c++) {
-						double val = at(r, c);
+						const T& val = at(r, c);
 						printf(val < 0.0 ? fmt + 1 : fmt, val); //positive values with a leading space
 					}
 					printf("\n");
@@ -120,14 +131,14 @@ namespace cu {
 			__syncthreads();
 		}
 
-		__host__ void toConsole(int row, int col) const {
-			T data;
-			cudaMemcpy(&data, addr(row, col), sizeof(T), cudaMemcpyDefault);
-			std::printf("[%d, %d]=%.14f\n", row, col, double(data));
-		}
-
 		__host__ void saveAsBinary(const std::string& filename) const {
 			writeDeviceDataToFile(data, h, w, stride, filename);
+		}
+
+		__host__ Mat<T> toMat() const {
+			Mat<T> out = Mat<T>::allocate(h, w);
+			cudaMemcpy2D(out.data(), out.cols() * sizeof(T), data, stride * sizeof(T), w * sizeof(T), h, cudaMemcpyDefault);
+			return out;
 		}
 	};
 
@@ -149,11 +160,38 @@ namespace cu {
 		for (int i = 0; i < h * w; i++) *ptr++ = data[i]; //actual data
 		debugData[0] += h * w + 2; //update size
 	}
+
+	void handleStatus(cudaError_t status, const std::string& message = "", std::source_location location = std::source_location::current());
 }
 
 using uchar = unsigned char;
 using uint = unsigned int;
-using cuMatf = cu::Mat<float>;
-using cuMatf4 = cu::Mat<float4>;
-using cuMatc = cu::Mat<uchar>;
-using cuMati = cu::Mat<int>;
+using cuMatf = cu::cuMat<float>;
+using cuMatf4 = cu::cuMat<float4>;
+using cuMatc = cu::cuMat<uchar>;
+using cuMati = cu::cuMat<int>;
+
+
+__device__ constexpr float4 operator * (const float4& a, float b) {
+	return { a.x * b, a.y * b, a.z * b, a.w * b };
+}
+
+__device__ constexpr float4 operator * (float a, const float4& b) {
+	return { a * b.x, a * b.y, a * b.z, a * b.w };
+}
+
+__device__ constexpr float4 operator + (const float4& a, const float4& b) {
+	return { a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w };
+}
+
+__device__ constexpr float4 operator + (const float4& a, float b) {
+	return { a.x + b, a.y + b, a.z + b, a.w + b };
+}
+
+__device__ constexpr float4 operator - (const float4& a, const float4& b) {
+	return { a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w };
+}
+
+__device__ constexpr float4 operator - (const float4& a, float b) {
+	return { a.x - b, a.y - b, a.z - b, a.w - b };
+}

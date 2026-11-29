@@ -25,14 +25,43 @@
 
 namespace ofx {
 
+	bool ImageSize::operator < (const ImageSize& other) const {
+		return std::tie(h, w) < std::tie(other.h, other.w);
+	}
+
+
+	//------------------------------------------------------------------------------------
+
+	OfxMemory::OfxMemory() :
+		mHandle { nullptr },
+		mPtr { nullptr }
+	{}
+
+	OfxMemory::OfxMemory(size_t bytes) {
+		handleStatus(main.imageEffectSuite->imageMemoryAlloc(nullptr, bytes, &mHandle));
+		handleStatus(main.imageEffectSuite->imageMemoryLock(mHandle, &mPtr));
+	}
+
+	OfxMemory::~OfxMemory() {
+		if (mHandle) {
+			handleStatus(main.imageEffectSuite->imageMemoryUnlock(mHandle));
+			handleStatus(main.imageEffectSuite->imageMemoryFree(mHandle));
+		}
+	}
+
+
+	//------------------------------------------------------------------------------------
+
 	OfxImageFloat::OfxImageFloat(int h, int w, int stride, float* data, im::YAxisDir yDir) {
-		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, h * stride, yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, data);
+		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, (int) (h * stride * sizeof(float)), yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, data);
 		typePtr = std::make_shared<im::ImageTypePacked<float>>(storePtr);
 		colorPtr = std::make_shared<im::ImageColorRgb<float>>(typePtr);
 	}
 
-	OfxImageFloat::OfxImageFloat(int h, int w, int stride, im::YAxisDir yDir) {
-		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, h * stride, yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f);
+	OfxImageFloat::OfxImageFloat(int h, int w, int stride, im::YAxisDir yDir) :
+		OfxMemory(h * stride * sizeof(float))
+	{
+		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, (int) (h * stride * sizeof(float)), yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, static_cast<float*>(mPtr));
 		typePtr = std::make_shared<im::ImageTypePacked<float>>(storePtr);
 		colorPtr = std::make_shared<im::ImageColorRgb<float>>(typePtr);
 	}
@@ -107,15 +136,6 @@ namespace ofx {
 
 	//----------------------------------------------------------------------------
 
-	OfxImageFloat4::OfxImageFloat4(int h, int w, int stride, float* data, im::YAxisDir yDir) {
-		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, h * stride, yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, data);
-		typePtr = std::make_shared<im::ImageTypePacked<float>>(storePtr);
-		colorPtr = std::make_shared<im::ImageColorRgb<float>>(typePtr);
-	}
-
-
-	//----------------------------------------------------------------------------
-
 	OfxImageByte::OfxImageByte(int h, int w, int stride, uint8_t* data) {
 		storePtr = std::make_shared<im::ImageStore<uint8_t>>(h, w, stride, 4, h * stride, im::YAxisDir::UP, std::vector<int>{ 0, 1, 2, 3 }, 255, data);
 		typePtr = std::make_shared<im::ImageTypePacked<uint8_t>>(storePtr);
@@ -166,9 +186,12 @@ namespace ofx {
 	}
 
 
-	OfxImageFloat loadBannerElement() {
-		int w = 2600;
-		int h = 340;
+	OfxBanner::OfxBanner(ImageSize siz) :
+		OfxImageFloat(siz.h, siz.w)
+	{
+		//load banner element from base64 data
+		int elemW = 2600;
+		int elemH = 340;
 		int stripeSize = 100;
 
 		uchar r = 245;
@@ -181,7 +204,7 @@ namespace ofx {
 		};
 		std::vector<uchar> imageData = util::base64_decode(ofxBannerText);
 		ImageBgr bannerText = ImageBgr::readBmpFile(imageData, colorMap);
-		ImageBgr bannerImage(h, w);
+		ImageBgr bannerImage(elemH, elemW);
 		bannerImage.setColor(Color::rgb(r, g, b));
 
 		for (int r = 0; r < bannerImage.h(); r++) {
@@ -197,22 +220,17 @@ namespace ofx {
 		int x = (bannerImage.w() - bannerText.w()) / 2;
 		bannerText.copyTo(bannerImage, y, x);
 
-		OfxImageFloat out(h, w);
-		bannerImage.convertTo(out);
-		return out;
-	}
+		OfxImageFloat element(elemH, elemW);
+		bannerImage.convertTo(element);
 
-
-	OfxImageFloat loadBannerInstance(int targetHeight, int targetWidth, const OfxImageFloat& element) {
-		int h = std::min(targetHeight, targetWidth) / 8;
-		int w = element.w() * h / element.h();
-
-		OfxImageFloat elementScaled(h, w);
-		for (int r = 0; r < h; r++) {
-			float y = 1.0f * r / h * element.h();
-			float* ptr = elementScaled.row(r);
-			for (int c = 0; c < w; c++) {
-				float x = 1.0f * c / w * element.w();
+		//scale to first instance
+		int instanceHeight = h();
+		int instanceWidth = 2600 * instanceHeight / 340;
+		for (int r = 0; r < instanceHeight; r++) {
+			float y = 1.0f * r / instanceHeight * element.h();
+			float* ptr = row(r);
+			for (int c = 0; c < instanceWidth; c++) {
+				float x = 1.0f * c / instanceWidth * element.w();
 				*ptr++ = element.sample(0, x, y);
 				*ptr++ = element.sample(1, x, y);
 				*ptr++ = element.sample(2, x, y);
@@ -220,88 +238,57 @@ namespace ofx {
 			}
 		}
 
+		//copy instances
+		int n = w() / instanceWidth;
+		for (int r = 0; r < instanceHeight; r++) {
+			float* src = row(r);
+			for (int i = 1; i < n; i++) {
+				std::copy_n(src, instanceWidth * 4, src + i * instanceWidth * 4);
+			}
+		}
+
+		//set alpha
+		setColor(3, 1.0f);
+	}
+
+	ImageSize OfxBanner::bannerSize(int targetHeight, int targetWidth) {
+		int h = std::min(targetHeight, targetWidth) / 8;
+		int w = 2600 * h / 340;
 		int n = 1;
 		while (n * w < targetWidth * 2) n++;
 
-		OfxImageFloat banner(h, w * n);
-		for (int i = 0; i < n; i++) {
-			elementScaled.copyTo(banner, 0, i * w);
-		}
-
-		banner.setColor(3, 1.0f);
-		return banner;
+		return { h, n * w };
 	}
 
 
 	//--------------------------- Mat in ofx memory ---------------
 
-	OfxMatf::OfxMatf(float* ptr, size_t rows, size_t cols, size_t strideInBytes, OfxImageMemoryHandle handle) :
-		StridedMat<float>(ptr, rows, cols, strideInBytes),
-		mHandle { handle }
+	OfxMatf::OfxMatf(size_t rows, size_t cols) :
+		OfxMemory(rows * cols * sizeof(float)),
+		Mat<float>(static_cast<float*>(mPtr), rows, cols, false)
 	{}
 
 	OfxMatf::OfxMatf() :
-		OfxMatf(nullptr, 0, 0, 0, nullptr)
+		OfxMatf(0, 0)
 	{}
 
-	OfxMatf::~OfxMatf() {
-		if (mHandle) {
-			handleStatus(main.imageEffectSuite->imageMemoryUnlock(mHandle));
-			handleStatus(main.imageEffectSuite->imageMemoryFree(mHandle));
-		}
-	}
-
 	OfxMatf OfxMatf::allocate(size_t rows, size_t cols) {
-		OfxImageMemoryHandle handle;
-		handleStatus(main.imageEffectSuite->imageMemoryAlloc(nullptr, rows * cols * sizeof(float), &handle));
-
-		void* ptr;
-		handleStatus(main.imageEffectSuite->imageMemoryLock(handle, &ptr));
-
-		if (handle && ptr) {
-			float* data = reinterpret_cast<float*>(ptr);
-			return OfxMatf(data, rows, cols, cols * sizeof(float), handle);
-
-		} else {
-			debugLogger().log("cannot allocate mat");
-			return OfxMatf();
-		}
+		return OfxMatf(rows, cols);
 	}
 
 
 	//------------------------------------------------------------------------------------
 
-	OfxMatf4::OfxMatf4(Float4* ptr, size_t rows, size_t cols, size_t strideInBytes, OfxImageMemoryHandle handle) :
-		StridedMat<Float4>(ptr, rows, cols, strideInBytes),
-		mHandle { handle }
+	OfxMatf4::OfxMatf4(size_t rows, size_t cols) :
+		OfxMemory(rows * cols * sizeof(Float4)),
+		Mat<Float4>(static_cast<Float4*>(mPtr), rows, cols, false)
 	{}
 
 	OfxMatf4::OfxMatf4() :
-		OfxMatf4(nullptr, 0, 0, 0, nullptr)
+		OfxMatf4(0, 0)
 	{}
 
-	OfxMatf4::~OfxMatf4() {
-		if (mHandle) {
-			handleStatus(main.imageEffectSuite->imageMemoryUnlock(mHandle));
-			handleStatus(main.imageEffectSuite->imageMemoryFree(mHandle));
-		}
-	}
-
-	OfxMatf4 OfxMatf4::allocate(size_t rows, size_t cols, size_t strideInBytes) {
-		assert(strideInBytes >= cols * sizeof(Float4) && "invalid stride");
-		OfxImageMemoryHandle handle;
-		handleStatus(main.imageEffectSuite->imageMemoryAlloc(nullptr, rows * strideInBytes, &handle));
-
-		void* ptr;
-		handleStatus(main.imageEffectSuite->imageMemoryLock(handle, &ptr));
-
-		if (handle && ptr) {
-			Float4* data = reinterpret_cast<Float4*>(ptr);
-			return OfxMatf4(data, rows, cols, strideInBytes, handle);
-
-		} else {
-			debugLogger().log("cannot allocate mat");
-			return OfxMatf4();
-		}
+	OfxMatf4 OfxMatf4::allocate(size_t rows, size_t cols) {
+		return OfxMatf4(rows, cols);
 	}
 }

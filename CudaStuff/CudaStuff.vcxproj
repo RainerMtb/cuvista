@@ -15,6 +15,7 @@
     <CudaCompile Include="cuDeshaker.cu" />
     <CudaCompile Include="cuKernelCompute.cu" />
     <CudaCompile Include="cuKernels.cu" />
+    <CudaCompile Include="cuOfxRender.cu" />
     <CudaCompile Include="cuTest.cu" />
     <CudaCompile Include="cuUtil.cu" />
   </ItemGroup>
@@ -22,6 +23,7 @@
     <ClInclude Include="cuDecompose.cuh" />
     <ClInclude Include="cuDeshaker.cuh" />
     <ClInclude Include="cuKernels.cuh" />
+    <ClInclude Include="cuOFxRender.cuh" />
     <ClInclude Include="cuTest.cuh" />
     <ClInclude Include="cuUtil.cuh" />
   </ItemGroup>
@@ -96,7 +98,7 @@
       <CodeGeneration>
       </CodeGeneration>
       <Defines>BUILD_CUDA=1</Defines>
-      <Include>$(SolutionDir)Common;$(CUDA_PATH)\include;$(CUDA_PATH)\include\cccl</Include>
+      <Include>$(SolutionDir)Common;$(SolutionDir)Matrix;$(CUDA_PATH)\include;$(CUDA_PATH)\include\cccl</Include>
       <CompileOut>$(SolutionDir)bin\$(Platform)\$(Configuration)\%(Filename)%(Extension).obj</CompileOut>
       <AdditionalCompilerOptions>
       </AdditionalCompilerOptions>
@@ -130,7 +132,7 @@
       <CodeGeneration>
       </CodeGeneration>
       <Defines>BUILD_CUDA=1</Defines>
-      <Include>$(SolutionDir)Common;$(CUDA_PATH)\include;$(CUDA_PATH)\include\cccl</Include>
+      <Include>$(SolutionDir)Common;$(SolutionDir)Matrix;$(CUDA_PATH)\include;$(CUDA_PATH)\include\cccl</Include>
       <CompileOut>$(SolutionDir)bin\$(Platform)\$(Configuration)\%(Filename)%(Extension).obj</CompileOut>
     </CudaCompile>
     <CudaLink>

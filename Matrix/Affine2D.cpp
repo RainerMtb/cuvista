@@ -17,6 +17,7 @@
  */
 
 #include <numbers>
+#include <iomanip>
 #include "Affine2D.hpp"
 #include "CoreData.hpp"
 
