@@ -86,7 +86,7 @@ void matTest() {
 	out.trans().toConsole("out trans");
 
 	Matd c1 = Matd::rand(2, 3).toConsole("c1");
-	Matd c2 = Matd::fromRow({ 15, 15, -15 }).toConsole("c2");
+	Matd c2 = Matd::fromRowData({ 15, 15, -15 }).toConsole("c2");
 	Matd c3 = Matd::hilb(3).toConsole("c3");
 	Matd m = Matd::concat(Direction::VERTICAL, { c1, c2, c3 });
 	m.toConsole("vertcat");
@@ -139,7 +139,7 @@ void matTest() {
 void qrdec() {
 	Matd A = Matd::fromRowData(4, 3, { 1, 2, 3, 5, 6, 7, 10, 12, 8, 5, 2, 3 });
 	A.toConsole("A");
-	Matd b = Matd::fromRow({ 5, 2, 4, 1 }).trans().toConsole("b");
+	Matd b = Matd::fromRowData({ 5, 2, 4, 1 }).trans().toConsole("b");
 	Matd input = A;
 	QRDecompositor qr = QRDecompositor(input);
 	Matd x = qr.solve(b).value();

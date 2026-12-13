@@ -30,8 +30,8 @@ SimpleYuvWriter::SimpleYuvWriter(const std::string& file) {
 
 void SimpleYuvWriter::write(ImageVuyx& image) {
 	const unsigned char* src = image.data();
-	for (int i = 0; i < image.h(); i++) {
-		os.write(reinterpret_cast<const char*>(src), image.w() * 4ull);
+	for (int i = 0; i < image.height(); i++) {
+		os.write(reinterpret_cast<const char*>(src), image.width() * 4ull);
 		src += image.stride();
 	}
 }
@@ -133,13 +133,13 @@ void RawMemoryStoreWriter::writeOutput(const FrameExecutor& executor) {
 		}
 
 		{
-			ImageRGBA& frameRgba = outputFramesRgba.emplace_back(executor.mData.h, executor.mData.w);
+			ImageRgba& frameRgba = outputFramesRgba.emplace_back(executor.mData.h, executor.mData.w);
 			executor.getOutput(frameIndex, frameRgba);
 			while (outputFramesRgba.size() > maxFrameCount) outputFramesRgba.pop_front();
 		}
 
 		{
-			ImageBGRA& frameBgra = outputFramesBgra.emplace_back(executor.mData.h, executor.mData.w);
+			ImageBgra& frameBgra = outputFramesBgra.emplace_back(executor.mData.h, executor.mData.w);
 			executor.getOutput(frameIndex, frameBgra);
 			while (outputFramesBgra.size() > maxFrameCount) outputFramesBgra.pop_front();
 		}
@@ -169,9 +169,9 @@ void RawMemoryStoreWriter::writeInputFile(const std::string& inputFile, int maxF
 	std::ofstream osin(inputFile, std::ios::binary);
 	int idx = 0;
 	for (ImageVuyx& image : inputFrames) {
-		static ImageNV12 nv12(image.h(), image.w(), image.w());
+		static ImageNV12 nv12(image.height(), image.width(), image.width());
 		std::string str = std::format(" frame {:04} ", idx);
-		image.writeText(str, 0, image.h());
+		image.writeText(str, 0, image.height());
 		image.convertTo(nv12, pool);
 		osin.write(reinterpret_cast<char*>(nv12.addr(0, 0, 0)), nv12.sizeInBytes());
 		idx++;
@@ -183,9 +183,9 @@ void RawMemoryStoreWriter::writeOutputFile(const std::string& outputFile, int ma
 	std::ofstream osout(outputFile, std::ios::binary);
 	int idx = 0;
 	for (ImageVuyx& image : outputFramesYuv) {
-		static ImageNV12 nv12(image.h(), image.w(), image.w());
+		static ImageNV12 nv12(image.height(), image.width(), image.width());
 		std::string str = std::format(" frame {:04} ", idx);
-		image.writeText(str, 0, image.h());
+		image.writeText(str, 0, image.height());
 		image.convertTo(nv12, pool);
 		osout.write(reinterpret_cast<char*>(nv12.addr(0, 0, 0)), nv12.sizeInBytes());
 		idx++;
@@ -443,8 +443,8 @@ ResultImageWriter::ResultImageWriter(MainData& data, MovieReader& reader) :
 {}
 
 void ResultImageWriter::writeImage(const FrameResultData& resultData, std::span<PointResult> res, int64_t idx, Image8& dest, ThreadPoolBase& pool, bool drawTransformed) {
-	int h = dest.h();
-	int w = dest.w();
+	int h = dest.height();
+	int w = dest.width();
 	Color col = Color::web("#F09B59");
 
 	//draw transform indicator lines first
@@ -550,7 +550,7 @@ ResultVideoWriter::ResultVideoWriter(MainData& data, MovieReader& reader) :
 
 void ResultVideoWriter::open(OutputOption outputOption) {
 	file = std::ofstream(mData.fileOut, std::ios::binary);
-	bgra = ImageBGRA(mData.h, mData.w);
+	bgra = ImageBgra(mData.h, mData.w);
 	nv12 = ImageNV12(mData.h, mData.w, mData.w);
 }
 

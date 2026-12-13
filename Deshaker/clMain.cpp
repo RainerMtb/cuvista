@@ -22,7 +22,6 @@
 #include "clKernelCompute.hpp"
 #include "Util.hpp"
 #include "DeviceInfo.hpp"
-#include "Affine2D.hpp"
 #include "MovieFrame.hpp"
 
 #include <format>
@@ -151,7 +150,6 @@ void OpenClFrame::init() {
 	try {
 		clData.context = Context(*devInfo->device);
 		clData.queue = CommandQueue(clData.context, *devInfo->device);
-		clData.secondQueue = CommandQueue(clData.context, *devInfo->device);
 
 		//supported image formats
 		std::vector<ImageFormat> fmts;
@@ -480,7 +478,7 @@ void OpenClFrame::getInput(int64_t frameIndex, Image8& image) const {
 			readImage(im, image.stride(), image.data(), clData.queue);
 
 		} else if (image.colorBase() == ColorBase::RGB) {
-			yuv_to_rgba(clData.kernels.yuv8u_to_rgba, clData.vuyx[idx], image.data(), clData, image.w(), image.h(), image.stride(), image.colorIndex());
+			yuv_to_rgba(clData.kernels.yuv8u_to_rgba, clData.vuyx[idx], image.data(), clData, image.width(), image.height(), image.stride(), image.colorIndex());
 		}
 
 	} catch (const Error& err) {
@@ -516,10 +514,10 @@ void OpenClFrame::getOutput(int64_t frameIndex, Image8& image) const {
 			//convert to YUV for output
 			scale_32f8u(clData.kernels.scale_32f8u_3_yuv, clData.out[4], clData.output, image.stride(), clData);
 			//copy to cpu memory
-			clData.queue.enqueueReadBuffer(clData.output, CL_TRUE, 0, 3ull * image.stride() * image.h(), image.data());
+			clData.queue.enqueueReadBuffer(clData.output, CL_TRUE, 0, 3ull * image.stride() * image.height(), image.data());
 
 		} else if (image.colorBase() == ColorBase::RGB) {
-			yuv_to_rgba(clData.kernels.yuv32f_to_rgba, clData.out[4], image.data(), clData, image.w(), image.h(), image.stride(), image.colorIndex());
+			yuv_to_rgba(clData.kernels.yuv32f_to_rgba, clData.out[4], image.data(), clData, image.width(), image.height(), image.stride(), image.colorIndex());
 		}
 
 		//forward image index
@@ -532,7 +530,7 @@ void OpenClFrame::getOutput(int64_t frameIndex, Image8& image) const {
 
 bool OpenClFrame::getOutput(int64_t frameIndex, Image8& image, int nv12stride, unsigned char* cudaNv12ptr) const {
 	try {
-		yuv_to_nv12(clData.kernels.yuv32f_to_nv12, clData.out[4], image.data(), clData, image.w(), image.h(), image.stride());
+		yuv_to_nv12(clData.kernels.yuv32f_to_nv12, clData.out[4], image.data(), clData, image.width(), image.height(), image.stride());
 		image.setIndex(frameIndex);
 
 	} catch (const Error& err) {

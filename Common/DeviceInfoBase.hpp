@@ -55,6 +55,7 @@ class DeviceInfoCudaBase : public DeviceInfoBase {
 public:
 	std::shared_ptr<cudaDeviceProp> props;
 	int cudaIndex = 0;
+	size_t cudaDeviceCount = 0;
 
 	DeviceInfoCudaBase(int64_t maxPixel)
 		: DeviceInfoBase(maxPixel)

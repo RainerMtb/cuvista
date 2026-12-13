@@ -122,7 +122,7 @@ void testLuma2() {
 		executor.computeTerminate(1, frame.mResultPoints);
 		executor.computeTransform(frame.mResultPoints, 1);
 
-		ImageRGBA dest(1080, 1920);
+		ImageRgba dest(1080, 1920);
 		FrameResultData resultData = executor.mFrame.getResultData();
 		ResultImageWriter::writeImage(resultData, frame.mResultPoints, 1, dest, frame.mPool, false);
 		dest.writeText(str, 860, 20, im::TextAlign::TOP_CENTER);

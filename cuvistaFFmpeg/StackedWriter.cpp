@@ -56,14 +56,14 @@ void StackedWriter::writeOutput(const FrameExecutor& executor) {
 	//combine images
 	unsigned char* out = mOutputFrame.data() + mData.stackCrop.left * 4;
 	unsigned char* dest = combinedFrame.data();
-	int byteCount = combinedFrame.w() / 2 * 4;
+	int byteCount = combinedFrame.width() / 2 * 4;
 	for (int r = 0; r < mData.h; r++) {
 		//output frame on right side
 		std::copy_n(out, byteCount, dest + byteCount);
 		out += mOutputFrame.stride();
 		dest += combinedFrame.stride();
 	}
-	combinedFrame.fill(0, combinedFrame.w() * 99ull / 200, combinedFrame.h(), combinedFrame.w() * 1ull / 100, mData.backgroundColor);
+	combinedFrame.fill(0, combinedFrame.width() * 99ull / 200, combinedFrame.height(), combinedFrame.width() * 1ull / 100, mData.backgroundColor);
 	
 	combinedFrame.index = frameIndex;
 	FFmpegWriter::write(bufferIndex);

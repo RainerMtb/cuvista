@@ -84,8 +84,8 @@ ProgressGui::ProgressGui(MainData& data, ProgressWindow* progressWindow, FrameEx
 	ProgressDisplay(50),
 	mInput(data.h, data.wOut),
 	mOutput(data.h, data.wOut),
-	mInputImage(mInput.data(), mInput.w(), mInput.h(), mInput.stride(), QImage::Format_RGBX8888),
-	mOutputImage(mOutput.data(), mOutput.w(), mOutput.h(), mOutput.stride(), QImage::Format_RGBX8888),
+	mInputImage(mInput.data(), mInput.width(), mInput.height(), mInput.stride(), QImage::Format_RGBX8888),
+	mOutputImage(mOutput.data(), mOutput.width(), mOutput.height(), mOutput.stride(), QImage::Format_RGBX8888),
 	mProgressWindow { progressWindow },
 	mExecutor { executor },
 	mStretcher(mInput, data.w)

@@ -23,6 +23,7 @@
 #include <vector>
 #include <span>
 #include "AffineSolverDirect.hpp"
+#include "BaseData.hpp"
 
 
 //wrapper for __m512 (512 bits - 16 floats)
@@ -36,6 +37,7 @@ public:
 	V16f(float v0, float v1, float v2, float v3, float v4, float v5, float v6, float v7, float v8, float v9, float v10, float v11, float v12, float v13, float v14, float v15);
 	V16f(float a, float b, float c, float d);
 	V16f(Float4 f4);
+	V16f(const Float4* data);
 	V16f(float a, float b);
 	V16f(float a);
 
@@ -44,10 +46,24 @@ public:
 	V16f(const unsigned char* data);
 	V16f(const unsigned char* data, __mmask16 mask);
 
+	static V16f interpBicubic(V16f p[4], float x);
+
 	V16f operator + (V16f other) const;
+	friend V16f operator + (V16f v, float f);
+	friend V16f operator + (float f, V16f v);
+
 	V16f operator - (V16f other) const;
+	friend V16f operator - (V16f v, float f);
+	friend V16f operator - (float f, V16f v);
+
 	V16f operator * (V16f other) const;
+	friend V16f operator * (V16f v, float f);
+	friend V16f operator * (float f, V16f v);
+
 	V16f operator / (V16f other) const;
+	friend V16f operator / (V16f v, float f);
+	friend V16f operator / (float f, V16f v);
+
 	V16f operator += (V16f other);
 	V16f operator -= (V16f other);
 	V16f operator *= (V16f other);
@@ -80,6 +96,10 @@ public:
 	void storeu(float* dest) const;
 
 	void storeu(float* dest, __mmask16 mask) const;
+
+	void storeu(Float4* dest) const;
+
+	void storeu(Float4* dest, __mmask16 mask) const;
 
 	std::vector<float> vector() const;
 

@@ -81,8 +81,8 @@ void similarTransform() {
 		as.setSolver(std::make_shared<AffineSolverAvx512>(thr, points.size()));
 		Matd t3 = as.computeSimilar(points).toParamsMat();
 
-		std::cout << "results equal 1-2: " << t1.minus(t2).timesTransposed().scalar() << ", ";
-		std::cout << "results equal 1-3: " << t1.minus(t3).timesTransposed().scalar() << std::endl;
+		std::cout << "results equal 1-2: " << t1.minus(t2).timesTransposed().at(0, 0) << ", ";
+		std::cout << "results equal 1-3: " << t1.minus(t3).timesTransposed().at(0, 0) << std::endl;
 	}
 }
 

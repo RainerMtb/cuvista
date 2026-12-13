@@ -20,13 +20,13 @@
 
 using namespace im;
 
-__global__ void renderBanner(cuMatf4 bannerMat, cuMatf4 destMat, int bannerOffset, int bannerY, float alpha) {
+__global__ void renderBanner(cuMatf4 bannerMat, cuMatf4 destMat, int bannerY, float alpha) {
 	uint x = blockIdx.x * blockDim.x + threadIdx.x;
 	uint y = blockIdx.y * blockDim.y + threadIdx.y;
 
-	if (x < destMat.w && y < bannerMat.h) {
+	if (x < bannerMat.w && y < bannerMat.h) {
 		float4& dest = destMat.at(y + bannerY, x);
-		const float4& src = bannerMat.at(y, x + bannerOffset);
+		const float4& src = bannerMat.at(y, x);
 		dest.x = dest.x * (1.0f - alpha) + src.x * alpha;
 		dest.y = dest.y * (1.0f - alpha) + src.y * alpha;
 		dest.z = dest.z * (1.0f - alpha) + src.z * alpha;
@@ -34,28 +34,32 @@ __global__ void renderBanner(cuMatf4 bannerMat, cuMatf4 destMat, int bannerOffse
 	}
 }
 
-cudaError_t cu::cudaRenderBanner(void* cudaStreamPtr, const cuMatf4& src, cuMatf4& dest, const ImageBase<float>& banner, int bannerOffset, int bannerY, float alpha) {
-	cudaStream_t cs = static_cast<cudaStream_t>(cudaStreamPtr);
+cudaError_t cu::cudaRenderBanner(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, const ImageFloat& banner, int bannerOffset, int bannerY, float alpha) {
+	size_t wbytes = src.w * sizeof(float4);
 
 	//copy input to output
-	handleStatus(cudaMemcpy2DAsync(dest.data, dest.strideInBytes(), src.data, src.strideInBytes(), src.w * sizeof(float4), src.h, cudaMemcpyDeviceToDevice, cs));
+	handleStatus(cudaMemcpy2DAsync(dest.data, dest.strideInBytes(), src.data, src.strideInBytes(), wbytes, src.h, cudaMemcpyDefault, cs));
 
 	//copy banner image to cuda device
 	float4* d_banner;
-	handleStatus(cudaMallocAsync(&d_banner, banner.sizeInBytes(), cs));
-	handleStatus(cudaMemcpyAsync(d_banner, banner.data(), banner.sizeInBytes(), cudaMemcpyHostToDevice, cs));
+	size_t siz = wbytes * banner.height();
+	handleStatus(cudaMallocAsync(&d_banner, siz, cs));
+	handleStatus(cudaMemcpy2DAsync(d_banner, wbytes, banner.data() + bannerOffset, banner.strideInBytes(), wbytes, banner.height(), cudaMemcpyDefault, cs));
 
 	//copy banner into frame
-	cuMatf4 bannerMat(d_banner, banner.height(), banner.width(), banner.strideInBytes() / sizeof(float4));
+	cuMatf4 bannerMat(d_banner, banner.height(), dest.w, dest.w);
 	cuMatf4 destMat(dest.data, dest.h, dest.w, dest.stride);
 	dim3 threads(256, 1, 1);
 	dim3 blocks((src.w + threads.x + 1) / threads.x, banner.height(), 1);
-	renderBanner << <blocks, threads, 0, cs >> > (bannerMat, destMat, bannerOffset, bannerY, alpha);
+	renderBanner << <blocks, threads, 0, cs >> > (bannerMat, destMat, bannerY, alpha);
 
 	//clenup
 	handleStatus(cudaFreeAsync(d_banner, cs));
 	return cudaGetLastError();
 }
+
+
+//----------------------------------------------------------------------------------------------
 
 __device__ float4 interpCubic(const float4* p, float x) {
 	return p[1] + 0.5f * x * (p[2] - p[0] + x * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] + x * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
@@ -84,9 +88,7 @@ __global__ void renderImage(cudaTextureObject_t src, cuMatf4 dest, AffineDataFlo
 	}
 }
 
-cudaError_t cu::cudaTransform(void* cudaStreamPtr, const cuMatf4& src, cuMatf4& dest, AffineDataFloat trf, bool isPreview) {
-	cudaStream_t cs = static_cast<cudaStream_t>(cudaStreamPtr);
-
+cudaError_t cu::cudaTransform(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, AffineDataFloat trf, bool isPreview) {
 	//clear output image
 	handleStatus(cudaMemsetAsync(dest.data, 0, dest.h * dest.strideInBytes(), cs));
 
@@ -118,15 +120,3 @@ cudaError_t cu::cudaTransform(void* cudaStreamPtr, const cuMatf4& src, cuMatf4& 
 
 	return cudaGetLastError();
 }
-
-/*
-bool cu::cudaCheckImage(void* imagePtr, int imagePitch) {
-	int device;
-	handleStatus(cudaGetDevice(&device));
-	int textureAlignment;
-	handleStatus(cudaDeviceGetAttribute(&textureAlignment, cudaDevAttrTextureAlignment, device));
-	int texturePitchAlignment;
-	handleStatus(cudaDeviceGetAttribute(&texturePitchAlignment, cudaDevAttrTexturePitchAlignment, device));
-	return true;
-}
-*/

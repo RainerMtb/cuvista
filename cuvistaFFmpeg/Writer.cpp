@@ -71,7 +71,7 @@ void JpegImageWriter::writeOutput(const FrameExecutor& executor) {
 
 	uint8_t* srcLines[] = { output.plane(0), output.plane(1), output.plane(2), nullptr, nullptr, nullptr, nullptr, nullptr };
 	int srcLineSizes[] = { output.stride(), output.stride(), output.stride(), 0, 0, 0, 0, 0 };
-	sws_scale(swsCtx, srcLines, srcLineSizes, 0, output.h(), av_frame->data, av_frame->linesize);
+	sws_scale(swsCtx, srcLines, srcLineSizes, 0, output.height(), av_frame->data, av_frame->linesize);
 
 	av_frame->pts = this->frameIndex;
 	int result = avcodec_send_frame(ctx, av_frame);
@@ -248,7 +248,7 @@ void OpticalFlowWriter::start(const std::string& sourceName, AVPixelFormat pixfm
 	//setup legend image showing flow colors
 	legendScale = std::max(1, std::min(mData.w, mData.h) / 512);
 	legendSize = legendSizeBase * legendScale;
-	legend = ImageRGBA(legendSize, legendSize);
+	legend = ImageRgba(legendSize, legendSize);
 
 	double r = legendSize / 2.0;
 	for (int y = 0; y < legendSize; y++) {
@@ -342,7 +342,7 @@ void OpticalFlowWriter::writeInput(const FrameExecutor& executor) {
 	//encode rgba image
 	uint8_t* src[] = { imageInterpolated.data(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
 	int strides[] = { imageInterpolated.stride(), 0, 0, 0, 0, 0, 0, 0 };
-	int sliceHeight = sws_scale(sws_scaler_ctx, src, strides, 0, imageInterpolated.h(), av_frame->data, av_frame->linesize);
+	int sliceHeight = sws_scale(sws_scaler_ctx, src, strides, 0, imageInterpolated.height(), av_frame->data, av_frame->linesize);
 
 	av_frame->pts = frameIndex;
 	writeAVFrame(av_frame);

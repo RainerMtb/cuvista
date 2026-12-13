@@ -137,7 +137,7 @@ namespace cu {
 
 		__host__ Mat<T> toMat() const {
 			Mat<T> out = Mat<T>::allocate(h, w);
-			cudaMemcpy2D(out.data(), out.cols() * sizeof(T), data, stride * sizeof(T), w * sizeof(T), h, cudaMemcpyDefault);
+			cudaError_t status = cudaMemcpy2D(out.data(), out.cols() * sizeof(T), data, stride * sizeof(T), w * sizeof(T), h, cudaMemcpyDefault);
 			return out;
 		}
 	};

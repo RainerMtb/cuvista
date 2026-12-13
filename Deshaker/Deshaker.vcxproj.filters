@@ -125,6 +125,9 @@
     <ClCompile Include="MovieWriter.cpp">
       <Filter>FFmpeg</Filter>
     </ClCompile>
+    <ClCompile Include="clOfxRender.cpp">
+      <Filter>OpenCl</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="MovieReaderClasses.hpp">
@@ -234,6 +237,9 @@
     </ClInclude>
     <ClInclude Include="DeshakerHelpText.hpp">
       <Filter>Main</Filter>
+    </ClInclude>
+    <ClInclude Include="clOfxRender.hpp">
+      <Filter>OpenCl</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

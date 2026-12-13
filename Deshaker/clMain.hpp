@@ -18,7 +18,6 @@
 
 #pragma once
 
-#include "clHeaders.hpp"
 #include "clFunctions.hpp"
 #include "CoreData.hpp"
 #include "Mat.hpp"

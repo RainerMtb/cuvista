@@ -182,9 +182,9 @@ private:
 
 protected:
 	int legendSize = 0;
-	ImageRGBA legend;
-	ImageRGBA imageInterpolated;
-	ImageRGBA imageResults;
+	ImageRgba legend;
+	ImageRgba imageInterpolated;
+	ImageRgba imageResults;
 
 	void start(const std::string& sourceName, AVPixelFormat pixfmt);
 	void writeFlow(const MovieFrame& frame);

@@ -395,12 +395,12 @@ void CudaExecutor::createPyramid(int64_t frameIndex, std::span<int> hist, Affine
 	if (warp) {
 		cudaMemset(pyrStart, 0, 1ull * mData.strideFloat * mData.pyramidRowCount);
 		scale_8u32f(vuyxStart, mData.stride4, w * 4, d_bufferH, strideFloatCount, w, h, d_luma, *this);
-		warp_back_32f(d_bufferH, strideFloatCount, pyrStart, strideFloatCount, w, h, trf, *this);
+		warp_back_32f(d_bufferH, strideFloatCount, pyrStart, strideFloatCount, trf, *this);
 
 	} else {
 		scale_8u32f(vuyxStart, mData.stride4, w * 4, pyrStart, strideFloatCount, w, h, d_luma, *this);
-		filter_32f_h(pyrStart, d_bufferH, strideFloatCount, w, h, 0, *this);
-		filter_32f_v(d_bufferH, pyrStart, strideFloatCount, w, h, 0, *this);
+		filter_32f_h(pyrStart, d_bufferH, strideFloatCount, 0, *this);
+		filter_32f_v(d_bufferH, pyrStart, strideFloatCount, 0, *this);
 	}
 
 	//lower levels
@@ -416,7 +416,7 @@ void CudaExecutor::adjustPyramid(int64_t frameIndex, std::span<float> lutGamma) 
 	float* pyrStart = d_pyrData + pyrIdx * mData.pyramidRowCount * strideFloatCount;
 
 	handleStatus(cudaMemcpy(d_lutGamma, lutGamma.data(), lutGamma.size() * sizeof(float), cudaMemcpyDefault), "error @adjust");
-	pyramidAdjust(pyrStart, strideFloatCount, mData.w, mData.h, d_lutGamma, *this);
+	pyramidAdjust(pyrStart, strideFloatCount, d_lutGamma, *this);
 	createPyramidLevels(pyrStart, strideFloatCount, mData.w, mData.h);
 	handleStatus(cudaGetLastError(), "error @adjust");
 }
@@ -499,30 +499,28 @@ void CudaExecutor::outputData(int64_t frameIndex, AffineDataFloat trf) {
 	//interrupt compute kernel
 	handleStatus(cudaMemsetAsync(d_interrupt, 1, sizeof(char), cs[1]), "error @output");
 
-	int h = mData.h;
-	int w = mData.w;
 	int strideFloat4N = mData.strideFloat4 / sizeof(float4);
 	int64_t idx = frameIndex % mData.bufferCount;
 	assert(frameIndizes[idx] == frameIndex && "invalid frame in buffer");
 
 	//size of all pixel data in bytes in vuyx including padding
-	int frameSize4 = mData.stride4 * h;
+	int frameSize4 = mData.stride4 * mData.h;
 	//start of input yuv data
 	unsigned char* vuyxSrc = d_vuyxData + idx * frameSize4;
 
-	scale_8u32f_3(vuyxSrc, mData.stride4, w * 4, out.start, strideFloat4N, w, h, *this, cs[1]);
+	scale_8u32f_3(vuyxSrc, mData.stride4, mData.w * 4, out.start, strideFloat4N, mData.w, mData.h, *this, cs[1]);
 	//fill static background when requested
 	if (mData.bgmode == BackgroundMode::COLOR) {
-		handleStatus(cudaMemcpyAsync(out.warped, out.background, 1ull * mData.strideFloat4 * h, cudaMemcpyDefault, cs[1]), "error @output");
+		handleStatus(cudaMemcpyAsync(out.warped, out.background, 1ull * mData.strideFloat4 * mData.h, cudaMemcpyDefault, cs[1]), "error @output");
 	}
 	//warp input
-	warp_back_32f_3(out.start, strideFloat4N, out.warped, strideFloat4N, w, h, trf, *this, cs[1]);
+	warp_back_32f_3(out.start, strideFloat4N, out.warped, strideFloat4N, trf, *this, cs[1]);
 	//first filter pass
-	filter_32f_h_3(out.warped, out.filterH, strideFloat4N, w, h, *this, cs[1]);
+	filter_32f_h_3(out.warped, out.filterH, strideFloat4N, *this, cs[1]);
 	//second filter pass
-	filter_32f_v_3(out.filterH, out.filterV, strideFloat4N, w, h, *this, cs[1]);
+	filter_32f_v_3(out.filterH, out.filterV, strideFloat4N, *this, cs[1]);
 	//combine unsharp mask
-	unsharp_32f_3(out.warped, out.filterV, out.output, strideFloat4N, w, h, *this, cs[1]);
+	unsharp_32f_3(out.warped, out.filterV, out.output, strideFloat4N, *this, cs[1]);
 
 	//writeDeviceDataToImage(out.output, h, w, strideFloat4N, "f:/test.bmp");
 	//writeText(std::to_string(frameIndex), 10, 50, out.output, mData.strideFloat4);
@@ -534,16 +532,16 @@ void CudaExecutor::getOutput(int64_t frameIndex, Image8& image) const {
 	cudaError_t err = cudaSuccess;
 
 	if (image.imageType() == ImageType::VUYX) {
-		err = outputHost(out.output, srcStep, d_output, mData.stride4, mData.w, mData.h, *this, cs[1]);
+		err = outputHost(out.output, srcStep, d_output, mData.stride4, *this, cs[1]);
 		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @output");
 
 	} else if (image.imageType() == ImageType::YUV) {
-		err = outputHostYuv(out.output,srcStep, d_output, mData.w, mData.w, mData.h, *this, cs[1]);
+		err = outputHostYuv(out.output,srcStep, d_output, mData.w, *this, cs[1]);
 		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.w, mData.w, mData.h * 3ull, cudaMemcpyDefault, cs[1]), "error @output");
 
 	} else if (image.colorBase() == ColorBase::RGB) {
 		auto idx = image.colorIndex();
-		err = yuv_to_rgba(out.output, srcStep, d_output, mData.stride4, mData.w, mData.h, { idx[0], idx[1], idx[2], idx[3] }, *this, cs[1]);
+		err = yuv_to_rgba(out.output, srcStep, d_output, mData.stride4, { idx[0], idx[1], idx[2], idx[3] }, *this, cs[1]);
 		handleStatus(cudaMemcpy2DAsync(image.data(), image.stride(), d_output, mData.stride4, mData.w * 4ull, mData.h, cudaMemcpyDefault, cs[1]), "error @output");
 	}
 
@@ -561,12 +559,12 @@ bool CudaExecutor::getOutput(int64_t frameIndex, Image8& image, int nv12stride, 
 
 	if (cudaNv12ptr == nullptr) {
 		assert(image.imageType() == ImageType::NV12 && "invalid frame format");
-		err = outputNvenc(out.output, srcStep, d_output, image.stride(), mData.w, mData.h, *this, cs[1]);
+		err = outputNvenc(out.output, srcStep, d_output, image.stride(), *this, cs[1]);
 		handleStatus(cudaMemcpyAsync(image.data(), d_output, image.sizeInBytes(), cudaMemcpyDefault, cs[1]), "error @output");
 		needsCopy = true;
 
 	} else {
-		err = outputNvenc(out.output, srcStep, cudaNv12ptr, nv12stride, mData.w, mData.h, *this, cs[1]);
+		err = outputNvenc(out.output, srcStep, cudaNv12ptr, nv12stride, *this, cs[1]);
 		needsCopy = false;
 	}
 
@@ -591,7 +589,7 @@ void CudaExecutor::getInput(int64_t frameIndex, Image8& image) const {
 
 	} else if (image.colorBase() == ColorBase::RGB) {
 		std::span<int> idx = image.colorIndex();
-		err = yuv_to_rgba(d_src, mData.stride4, d_output, mData.stride4, mData.w, mData.h, { idx[0], idx[1], idx[2], idx[3] }, *this, cs[1]);
+		err = yuv_to_rgba(d_src, mData.stride4, d_output, mData.stride4, { idx[0], idx[1], idx[2], idx[3] }, *this, cs[1]);
 		ptr = d_output;
 	}
 

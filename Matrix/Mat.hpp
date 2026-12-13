@@ -262,20 +262,12 @@ protected:
 		return generate(rows(), cols(), op);
 	}
 
-	size_t clampUnsigned(size_t valuePositive, size_t valueNegative, size_t lo, size_t hi) const {
-		size_t out = 0;
-		if (valuePositive < lo + valueNegative) out = lo;
-		else if (valuePositive > hi + valueNegative) out = hi;
-		else out = valuePositive - valueNegative;
-		return out;
-	}
-
 	//return height for index 0 or width for index 1
 	size_t dim(size_t dimIdx) const {
 		return dimIdx == 0 ? rows() : cols();
 	}
 
-	template <class R, class X = T> X interpFuncCubic(const X* p, R x) const {
+	template <class R, class X = T> X interpFuncCubic(const X p[4], R x) const {
 		return p[1] + 0.5f * x * (p[2] - p[0] + x * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] + x * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
 	}
 
@@ -515,19 +507,9 @@ public:
 		return *addr(row, col);
 	}
 
-	//extract first value
-	T scalar() const {
-		return at(0, 0);
-	}
-
 	//stride in bytes
 	virtual size_t strideInBytes() const {
 		return w * sizeof(T);
-	}
-
-	//stride in elements
-	virtual int stride() const {
-		return (int) (strideInBytes() / sizeof(T));
 	}
 
 	//number of rows
@@ -540,17 +522,24 @@ public:
 		return w;
 	}
 
-	//number of elements
-	size_t numel() const {
-		return cols() * rows();
-	}
-
+	//number of rows
 	int height() const {
 		return (int) h;
 	}
 
+	//number of columns
 	int width() const {
 		return (int) w;
+	}
+
+	//stride in elements
+	virtual int stride() const {
+		return (int) w;
+	}
+
+	//number of elements
+	size_t numel() const {
+		return cols() * rows();
 	}
 
 	//print precision
@@ -600,21 +589,14 @@ public:
 		return fromRowData(rows, cols, cols, data);
 	}
 
-	static Mat<T> fromRowData(const std::vector<std::vector<T>>& data) {
+	static Mat<T> fromRowData(std::span<std::span<T>>& data) {
 		assert(data.size() > 0 && data[0].size() > 0 && "invalid data size");
 		for (size_t r = 1; r < data.size(); r++) assert(data[r].size() == data[0].size() && "invalid data size");
 		return generate(data.size(), data[0].size(), [&] (size_t r, size_t c) { return data[r][c]; });
 	}
 
-	static Mat<T> fromRowData(size_t rows, size_t cols, const std::initializer_list<T>& data) {
+	static Mat<T> fromRowData(size_t rows, size_t cols, std::initializer_list<T> data) {
 		assert(rows * cols == data.size() && "invalid number of initializer values");
-		Mat<T> out = allocate(rows, cols);
-		std::copy(data.begin(), data.end(), out.begin());
-		return out;
-	}
-
-	static Mat<T> fromRowData(size_t rows, size_t cols, const std::vector<T>& data) {
-		assert(rows * cols == data.size() && "invalid data size");
 		Mat<T> out = allocate(rows, cols);
 		std::copy(data.begin(), data.end(), out.begin());
 		return out;
@@ -627,7 +609,7 @@ public:
 		return out;
 	}
 
-	static Mat<T> fromRow(const std::initializer_list<T>& dataList) {
+	static Mat<T> fromRowData(std::initializer_list<T> dataList) {
 		return fromRowData(1, dataList.size(), dataList);
 	}
 
@@ -916,7 +898,7 @@ public:
 	}
 
 	//transform packed pixel rows into planar image
-	Mat<T> unpackPixels(size_t packSize) const {
+	Mat<T> unpack(size_t packSize) const {
 		assert(w % packSize == 0 && "invalid packSize, width must be multiple of packSize");
 		return Mat<T>::generate(h * packSize, w / packSize, [&] (size_t r, size_t c) { return at(r % h, c * packSize + r / h); });
 	}
@@ -933,8 +915,9 @@ public:
 	//set values to part of mat from source function
 	Mat<T>& setArea(size_t r0, size_t c0, size_t rows, size_t cols, std::function<T(size_t, size_t)> supplier, ThreadPoolBase& pool = defaultPool) {
 		auto func = [&] (size_t r) {
+			T* ptr = addr(r + r0, c0);
 			for (size_t c = 0; c < cols; c++) {
-				set(r + r0, c + c0, supplier(r, c));
+				*ptr++ = supplier(r, c);
 			}
 		};
 		pool.addAndWait(func, 0, rows);
@@ -951,7 +934,7 @@ public:
 		return setArea(0, 0, input);
 	}
 
-	//fill mat with consant value
+	//fill mat with constant value
 	Mat<T>& setValues(T value) {
 		if (rows() > 0) {
 			T* ptr = addr(0, 0);
@@ -984,7 +967,7 @@ public:
 		return *this;
 	}
 
-	Mat<T> setData(T value) {
+	Mat<T>& setData(T value) {
 		std::fill_n(data(), numel(), value);
 		return *this;
 	}
@@ -998,13 +981,7 @@ public:
 		return setArea(r0, c0, rows, cols, [&] (size_t r, size_t c) { return *(dataList.begin() + r * cols + c); });
 	}
 
-	//set constant value to one entry of mat
-	void set(size_t row, size_t col, T value) {
-		assert(row < h && col < w && "mat access out of bounds");
-		at(row, col) = value;
-	}
-
-	//copy and resize mat, either discard values or pad with value
+	//copy and resize mat, pad with value
 	Mat<T> resize(size_t rows, size_t cols, T value = 0) {
 		Mat<T> out = Mat<T>::values(rows, cols, value);
 		out.setArea(std::min(this->rows(), rows), std::min(this->cols(), cols), this);
@@ -1023,6 +1000,19 @@ public:
 		for (size_t r = 0; r < h; r++) {
 			std::memcpy(dest.addr(r, 0), addr(r, 0), w * sizeof(T));
 		}
+	}
+
+	//reinterpret elements and copy mat
+	template <class R> Mat<R> as() {
+		size_t width = w * sizeof(T) / sizeof(R);
+		R* data = new R[width * h];
+		Mat<R> mat = Mat<R>::fromArray(h, width, data);
+
+		for (size_t r = 0; r < h; r++) {
+			std::memcpy(mat.addr(r, 0), addr(r, 0), width * sizeof(R));
+		}
+
+		return mat;
 	}
 
 	//---------------------------------------------------------
@@ -1130,7 +1120,7 @@ public:
 		X results[4];
 
 		if (ix > 0 && ix < w - 2 && iy > 0 && iy < h - 2) {
-			for (size_t r = 0; r < 4; r++) {
+			for (int64_t r = 0; r < 4; r++) {
 				results[r] = interpFuncCubic(addr(iy - 1 + r, ix - 1), dx);
 			}
 
@@ -1154,10 +1144,10 @@ public:
 			T sum = 0;
 			size_t dx = f.cols() / 2;
 			size_t dy = f.rows() / 2;
-			for (size_t x = 0; x < f.cols(); x++) {
-				size_t ix = clampUnsigned(x + c, dx, 0ull, cols() - 1);
-				for (size_t y = 0; y < f.rows(); y++) {
-					size_t iy = clampUnsigned(y + r, dy, 0ull, rows() - 1);
+			for (int64_t x = 0; x < f.cols(); x++) {
+				int64_t ix = std::clamp<int64_t>(x + c, dx, 0, cols() - 1);
+				for (int64_t y = 0; y < f.rows(); y++) {
+					int64_t iy = std::clamp<int64_t>(y + r, dy, 0ull, rows() - 1);
 					sum += at(iy, ix) * f.at(y, x);
 				}
 			}
@@ -1205,18 +1195,6 @@ public:
 			pool.addAndWait(func, 0, cols());
 		}
 
-		return dest;
-	}
-
-	//evaluate this mat at points given by x and y mats respective, put results into dest
-	template <class R> Mat<T>& resample(const Mat<R>& x, const Mat<R>& y, Mat<T>& dest) {
-		assert(x.rows() == y.rows() && x.cols() == y.cols() && "dimensions of x and y must be equal");
-		assert(x.rows() >= dest.rows() && x.cols() >= dest.cols() && "not enough points to resample");
-		for (size_t r = 0; r < dest.rows(); r++) {
-			for (size_t c = 0; c < dest.cols(); c++) {
-				dest.at(r, c) = interpBilinear(x.at(r, c), y.at(r, c)).value_or(0);
-			}
-		}
 		return dest;
 	}
 
@@ -1336,29 +1314,21 @@ public:
 template <class T> class StridedMat : public Mat<T> {
 
 protected:
-	size_t mStrideInBytes;
+	size_t mStride;
 
-	StridedMat(T* array, size_t rows, size_t cols, size_t strideInBytes) :
+	StridedMat(T* array, size_t rows, size_t cols, size_t strideInCounts) :
 		Mat<T>(array, rows, cols, false),
-		mStrideInBytes { strideInBytes }
+		mStride { strideInCounts }
 	{}
 
 	StridedMat(size_t rows, size_t cols, size_t strideInCounts) :
 		Mat<T>(new T[rows * strideInCounts], rows, cols, true),
-		mStrideInBytes { strideInCounts * sizeof(T) }
+		mStride { strideInCounts }
 	{}
 
 	StridedMat() :
 		StridedMat<T>(nullptr, 0, 0, 0)
 	{}
-
-	T* baseAddr(size_t row, size_t col) {
-		return Mat<T>::addr(row, col);
-	}
-
-	const T* baseAddr(size_t row, size_t col) const {
-		return Mat<T>::addr(row, col);
-	}
 
 public:
 	//delete copy constructor
@@ -1370,41 +1340,58 @@ public:
 	//construct in shared mat
 	static StridedMat<T> from(Mat<T>& mat, size_t r0, size_t c0, size_t rows, size_t cols) {
 		assert(r0 + rows <= mat.rows() && c0 + cols <= mat.cols() && "invalid mat parameters");
-		return StridedMat<T>(mat.addr(r0, c0), rows, cols, mat.cols() * sizeof(T));
+		return StridedMat<T>(mat.addr(r0, c0), rows, cols, mat.cols());
 	}
 
 	//construct in shared mat
 	static StridedMat<T> from(StridedMat<T>& mat, size_t r0, size_t c0, size_t rows, size_t cols) {
 		assert(r0 + rows <= mat.rows() && c0 + cols <= mat.cols() && "invalid mat parameters");
-		return StridedMat<T>(mat.addr(r0, c0), rows, cols, mat.mStrideInBytes);
+		return StridedMat<T>(mat.addr(r0, c0), rows, cols, mat.mStride);
 	}
 
 	//construct in non owning memory
 	static StridedMat<T> fromData(T* array, size_t rows, size_t cols, size_t strideInBytes) {
-		return StridedMat<T>(array, rows, cols, strideInBytes);
+		assert(strideInBytes % sizeof(T) == 0 && "invalid stride");
+		return StridedMat<T>(array, rows, cols, strideInBytes / sizeof(T));
 	}
 
 	//construct in non owning memory
 	static StridedMat<T> fromData(void* array, size_t rows, size_t cols, size_t strideInBytes) {
+		assert(strideInBytes % sizeof(T) == 0 && "invalid stride");
 		T* ptr = static_cast<T*>(array);
-		return StridedMat<T>(ptr, rows, cols, strideInBytes);
+		return StridedMat<T>(ptr, rows, cols, strideInBytes / sizeof(T));
+	}
+
+	//allocate new mat
+	static StridedMat<T> allocate(size_t rows, size_t cols) {
+		return StridedMat<T>(rows, cols, cols);
+	}
+
+	//allocate new mat
+	static StridedMat<T> allocate(size_t rows, size_t cols, size_t stride) {
+		return StridedMat<T>(rows, cols, stride);
 	}
 
 	//stride in bytes
 	virtual size_t strideInBytes() const override {
-		return mStrideInBytes;
+		return mStride * sizeof(T);
+	}
+
+	//stride in elements
+	virtual int stride() const override {
+		return (int) mStride;
 	}
 
 	//return pointer to element without boundary check
 	virtual T* addr(size_t row, size_t col) override {
 		assert(row < this->h && col < this->w && "mat access out of bounds");
-		return ((T*) ((std::byte*) (this->array) + row * mStrideInBytes)) + col;
+		return this->array + row * mStride + col;
 	}
 
 	//return pointer to element without boundary check
 	virtual const T* addr(size_t row, size_t col) const override {
 		assert(row < this->h && col < this->w && "mat access out of bounds");
-		return ((T*) ((std::byte*) (this->array) + row * mStrideInBytes)) + col;
+		return this->array + row * mStride + col;
 	}
 };
 

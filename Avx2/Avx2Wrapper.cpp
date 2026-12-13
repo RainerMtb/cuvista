@@ -33,6 +33,10 @@ V8f::V8f(const float* data) : a { _mm256_loadu_ps(data) } {}
 
 V8f::V8f(const unsigned char* data) : a { _mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(_mm_loadu_si128((const __m128i*) (data)))) } {}
 
+V4f V4f::interpBicubic(V4f p[4], float x) {
+	return p[1] + 0.5f * x * (p[2] - p[0] + x * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] + x * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
+}
+
 V8f V8f::operator + (V8f other) const { return _mm256_add_ps(a, other.a); }
 V8f V8f::operator - (V8f other) const { return _mm256_sub_ps(a, other.a); }
 V8f V8f::operator * (V8f other) const { return _mm256_mul_ps(a, other.a); }
@@ -272,9 +276,21 @@ V4f::V4f(const float* data) : a { _mm_loadu_ps(data) } {}
 V4f::V4f(const unsigned char* data) : a { _mm_cvtepi32_ps(_mm_cvtepu8_epi32(_mm_loadu_si32(data))) } {}
 
 V4f V4f::operator + (V4f other) const { return _mm_add_ps(a, other.a); }
+V4f operator + (V4f v, float f) { return _mm_add_ps(v.a, _mm_set1_ps(f)); }
+V4f operator + (float f, V4f v) { return _mm_add_ps(v.a, _mm_set1_ps(f)); }
+
 V4f V4f::operator - (V4f other) const { return _mm_sub_ps(a, other.a); }
+V4f operator - (V4f v, float f) { return _mm_sub_ps(v.a, _mm_set1_ps(f)); }
+V4f operator - (float f, V4f v) { return _mm_sub_ps(_mm_set1_ps(f), v.a); }
+
 V4f V4f::operator * (V4f other) const { return _mm_mul_ps(a, other.a); }
+V4f operator * (V4f v, float f) { return _mm_mul_ps(v.a, _mm_set1_ps(f)); };
+V4f operator * (float f, V4f v) { return _mm_mul_ps(v.a, _mm_set1_ps(f)); };
+
 V4f V4f::operator / (V4f other) const { return _mm_div_ps(a, other.a); }
+V4f operator / (V4f v, float f) { return _mm_div_ps(v.a, _mm_set1_ps(f)); }
+V4f operator / (float f, V4f v) { return _mm_add_ps(_mm_set1_ps(f), v.a); };
+
 V4f V4f::operator += (V4f other) { a = _mm_add_ps(a, other.a); return *this; }
 V4f V4f::operator -= (V4f other) { a = _mm_sub_ps(a, other.a); return *this; }
 V4f V4f::operator *= (V4f other) { a = _mm_mul_ps(a, other.a); return *this; }
@@ -313,6 +329,10 @@ V4f V4f::clamp(V4f lo, V4f hi) const {
 
 void V4f::storeu(float* dest) const {
 	_mm_storeu_ps(dest, a);
+}
+
+void V4f::storeu(Float4* dest) const {
+	_mm_storeu_ps(reinterpret_cast<float*>(dest), a);
 }
 
 std::vector<float> V4f::vector() const {

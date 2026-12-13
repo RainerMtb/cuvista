@@ -20,7 +20,7 @@
 
 #include "ImageClasses.hpp"
 
-class ImageXamlBGRA : public im::ImageBGRA {
+class ImageXamlBGRA : public im::ImageBgra {
 
 private:
     winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap;

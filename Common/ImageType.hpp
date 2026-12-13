@@ -65,7 +65,10 @@ namespace im {
 		virtual void setColor(int idx, T colorValue) = 0;
 		virtual void setColor(const LocalColor<T>& localColor) = 0;
 
-		virtual void copyRow(size_t r, std::shared_ptr<ImageTypeBase<T>> dest) const = 0;
+		virtual void copyRow(size_t r, std::shared_ptr<ImageTypeBase<T>> dest) const {
+			assert(cols() <= dest->cols() && "invalid copy");
+			std::copy_n(this->row(r), cols(), dest->row(r));
+		}
 
 		ImagePixel<T> pixelAt(size_t r, size_t c) {
 			ImagePixel<T> out(storePtr->colorIndex.size());
@@ -147,12 +150,6 @@ namespace im {
 				std::copy_n(this->row(0), siz, this->row(r));
 			}
 		}
-
-		virtual void copyRow(size_t r, std::shared_ptr<ImageTypeBase<T>> dest) const override {
-			int siz = this->storePtr->w * this->storePtr->planes;
-			assert(siz <= dest->cols() && "invalid copy");
-			std::copy_n(this->row(r), siz, dest->row(r));
-		}
 	};
 
 	template <class T> class ImageTypePlanar : public ImageTypeBase<T> {
@@ -193,11 +190,6 @@ namespace im {
 				setColor(i, localColor.colorData[i]);
 			}
 		}
-
-		virtual void copyRow(size_t r, std::shared_ptr<ImageTypeBase<T>> dest) const override {
-			assert(this->storePtr->w <= dest->cols() && "invalid copy");
-			std::copy_n(this->row(r), this->storePtr->w, dest->row(r));
-		}
 	};
 
 	template <class T> class ImageTypeNV12 : public ImageTypeBase<T> {
@@ -235,10 +227,6 @@ namespace im {
 
 		virtual void setColor(const LocalColor<T>& localColor) override {
 			assert(false && "unsupported operation");
-		}
-
-		virtual void copyRow(size_t r, std::shared_ptr<ImageTypeBase<T>> dest) const override {
-			std::copy_n(this->row(r), this->storePtr->w, dest->row(r));
 		}
 	};
 

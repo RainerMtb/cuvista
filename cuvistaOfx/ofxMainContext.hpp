@@ -83,7 +83,25 @@ namespace ofx {
 		int getInt(OfxPropertySetHandle handle, const char* id, 
 			int index = 0, StatusHandling handling = StatusHandling::DEBUG, std::source_location location = std::source_location::current());
 
-		int getIntOrValue(int defaultValue, OfxPropertySetHandle handle, const char* id, int index = 0);
+		int getIntOrDefault(int defaultValue, OfxPropertySetHandle handle, const char* id, int index = 0);
+		double getDoubleOrDefault(double defaultValue, OfxPropertySetHandle handle, const char* id, int index = 0);
+		std::string getStringOrDefault(std::string defaultValue, OfxPropertySetHandle handle, const char* id, int index = 0);
+
+		template <class T> T getParamValue(OfxParamHandle handle, StatusHandling handling = StatusHandling::DEBUG) {
+			T value;
+			handleStatus(parameterSuite->paramGetValue(handle, &value), handling);
+			return value;
+		}
+
+		template <class T> T getParamValueAtTime(OfxParamHandle handle, OfxTime time, StatusHandling handling = StatusHandling::DEBUG) {
+			T value;
+			handleStatus(parameterSuite->paramGetValueAtTime(handle, time, &value), handling);
+			return value;
+		}
+
+		template <class T> void paramSetValue(OfxParamHandle handle, T value, StatusHandling handling = StatusHandling::DEBUG) {
+			handleStatus(parameterSuite->paramSetValue(handle, value), handling);
+		}
 
 		OfxStatus actionLoad(OfxImageEffectHandle effect);
 		OfxStatus actionDescribe(OfxImageEffectHandle effect);

@@ -64,7 +64,6 @@ namespace cl {
 	struct Data {
 		Context context;
 		CommandQueue queue;
-		CommandQueue secondQueue;
 
 		//input yuv buffer
 		Image2D yuv;

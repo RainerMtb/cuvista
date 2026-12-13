@@ -307,7 +307,7 @@ void cuvistaGui::setInputFile(const QString& inputPath) {
             mInputBGR = ImageBgr(mReader->h, mReader->wOut());
             mStretcher = ImageStretcher(mInputBGR, mReader->w);
             //wrap QImage around existing data
-            mInputImage = QImage(mInputBGR.data(), mInputBGR.w(), mInputBGR.h(), mInputBGR.strideInBytes(), QImage::Format_BGR888);
+            mInputImage = QImage(mInputBGR.data(), mInputBGR.width(), mInputBGR.height(), mInputBGR.strideInBytes(), QImage::Format_BGR888);
             updateInputImage();
         }
 

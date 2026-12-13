@@ -93,7 +93,7 @@ namespace im {
 		}
 
 		virtual size_t sizeInBytes() const {
-			return storeSize;
+			return storeSize * sizeof(T);
 		}
 
 		virtual std::vector<T> bytes() const {

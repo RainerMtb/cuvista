@@ -20,6 +20,7 @@
 #include "ofxMain.hpp"
 #include "ofxPluginContext.hpp"
 #include "CoreData.hpp"
+#include "Version.hpp"
 
 using namespace ofx;
 
@@ -50,9 +51,9 @@ bool MainContext::guiLoadLibrary(OfxGuiContext& guiContext) {
 
 void MainContext::guiFreeLibrary(OfxGuiContext& guiContext) {
 	guiContext.gui.reset();
+	guiContext.debugLogger.reset();
 	FreeLibrary(guiLib);
 	debugLogger().log("gui unloaded");
-	guiContext.debugLogger.reset();
 }
 
 #endif
@@ -75,7 +76,19 @@ int MainContext::getInt(OfxPropertySetHandle handle, const char* id, int index, 
 	return i;
 }
 
-int MainContext::getIntOrValue(int defaultValue, OfxPropertySetHandle handle, const char* id, int index) {
+std::string MainContext::getStringOrDefault(std::string defaultValue, OfxPropertySetHandle handle, const char* id, int index) {
+	char* cstr;
+	OfxStatus status = propertySuite->propGetString(handle, id, index, &cstr);
+	return status == kOfxStatOK ? cstr : defaultValue;
+}
+
+double MainContext::getDoubleOrDefault(double defaultValue, OfxPropertySetHandle handle, const char* id, int index) {
+	double d;
+	OfxStatus status = propertySuite->propGetDouble(handle, id, index, &d);
+	return status == kOfxStatOK ? d : defaultValue;
+}
+
+int MainContext::getIntOrDefault(int defaultValue, OfxPropertySetHandle handle, const char* id, int index) {
 	int i;
 	OfxStatus status = propertySuite->propGetInt(handle, id, index, &i);
 	return status == kOfxStatOK ? i : defaultValue;
@@ -123,8 +136,8 @@ OfxStatus MainContext::actionLoad(OfxImageEffectHandle effect) {
 			//multiThreadSuite->multiThread(func, 4, nullptr);
 
 			debugLogger().format(
-				"-- action Load on thread {}, Host Name = {}, Api Version = {}, Cpu Count = {}", 
-				threadId(), hostName, hostApiVersion, cpuCount
+				"-- action Load on thread {}, Host Name = {}, Api Version = {}, Cpu Count = {}, Cuvista {}", 
+				threadId(), hostName, hostApiVersion, cpuCount, CUVISTA_VERSION
 			);
 			status = kOfxStatOK;
 
@@ -176,13 +189,14 @@ OfxStatus MainContext::actionDescribe(OfxImageEffectHandle effect) {
 		handleStatus(propertySuite->propSetString(effectProps, kOfxImageEffectPluginRenderThreadSafety, 0, kOfxImageEffectRenderFullySafe), StatusHandling::EXCEPTION);
 		handleStatus(propertySuite->propSetInt(effectProps, kOfxImageEffectPluginPropHostFrameThreading, 0, 0), StatusHandling::EXCEPTION); //work on one complete frame
 
-		//advertise rendering, do not check return status
+		//advertise rendering, ignore return status from host
 		propertySuite->propSetString(effectProps, kOfxImageEffectPropCPURenderSupported, 0, "true");
 
 		propertySuite->propSetString(effectProps, kOfxImageEffectPropCudaRenderSupported, 0, "true");
 		propertySuite->propSetString(effectProps, kOfxImageEffectPropCudaStreamSupported, 0, "true");
 
-		propertySuite->propSetString(effectProps, kOfxImageEffectPropOpenCLRenderSupported, 0, "true");
+		propertySuite->propSetString(effectProps, kOfxImageEffectPropOpenCLRenderSupported, 0, "true"); //rendering through opencl buffers
+		//propertySuite->propSetString(effectProps, kOfxImageEffectPropOpenCLSupported, 0, "true"); //rendering through opencl images
 
 		//set state
 		pluginState = PluginState::DESCRIBED;
@@ -267,6 +281,7 @@ OfxStatus MainContext::actionCreateInstance(OfxImageEffectHandle effect, OfxProp
 		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.device, &ctx->mParamDevice, 0), StatusHandling::EXCEPTION);
 		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.flag, &ctx->mParamFlag, 0), StatusHandling::EXCEPTION);
 		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.dirtyFlag, &ctx->mParamDirtyFlag, 0), StatusHandling::EXCEPTION);
+		handleStatus(parameterSuite->paramGetHandle(paramSet, paramNames.cheatCode, &ctx->mCheatCode, 0), StatusHandling::EXCEPTION);
 
 		//store context
 		handleStatus(propertySuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, ctx), StatusHandling::EXCEPTION);
@@ -378,11 +393,13 @@ void MainContext::setupParameters(OfxParamSetHandle paramSet) {
 	handleStatus(propertySuite->propSetString(paramProps, kOfxPropLabel, 0, "Stabilization Device"));
 	int deviceCount = (int) mData.deviceList.size();
 	for (int i = 0; i < deviceCount; i++) {
-		const std::string str = mData.deviceList[i]->getNameShort();
+		const std::string& str = mData.deviceList[i]->getNameShort();
 		handleStatus(propertySuite->propSetString(paramProps, kOfxParamPropChoiceOption, i, str.c_str()));
 	}
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropDefault, 0, deviceCount - 1));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropPersistant, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropCanUndo, 0, false));
 
 	////group for parameters that require recalculation ------------------------
 	//const char* paramGroup = "group";
@@ -440,20 +457,6 @@ void MainContext::setupParameters(OfxParamSetHandle paramSet) {
 	handleStatus(parameterSuite->paramDefine(paramSet, kOfxParamTypePushButton, paramNames.info, &paramProps));
 	handleStatus(propertySuite->propSetString(paramProps, kOfxPropLabel, 0, "   About   "));
 
-	//parameterSuite->paramDefine(paramSet, kOfxParamTypeDouble, "zoomMin", &paramProps);
-	//propertySuite->propSetString(paramProps, kOfxPropLabel, 0, "Image Zoom Min");
-	//propertySuite->propSetString(paramProps, kOfxParamPropDoubleType, 0, kOfxParamDoubleTypeScale);
-	//propertySuite->propSetDouble(paramProps, kOfxParamPropDefault, 0, defaultParam.zoomMin);
-	//propertySuite->propSetDouble(paramProps, kOfxParamPropMin, 0, defaultParam.zoomMinRange);
-	//propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false);
-
-	//parameterSuite->paramDefine(paramSet, kOfxParamTypeDouble, "zoomMax", &paramProps);
-	//propertySuite->propSetString(paramProps, kOfxPropLabel, 0, "Image Zoom Max");
-	//propertySuite->propSetString(paramProps, kOfxParamPropDoubleType, 0, kOfxParamDoubleTypeScale);
-	//propertySuite->propSetDouble(paramProps, kOfxParamPropDefault, 0, defaultParam.zoomMax);
-	//propertySuite->propSetDouble(paramProps, kOfxParamPropMaxn, 0, defaultParam.zoomMaxRange);
-	//propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false);
-
 	//hidden property to set stabilization
 	handleStatus(parameterSuite->paramDefine(paramSet, kOfxParamTypeInteger, paramNames.flag, &paramProps));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
@@ -467,5 +470,14 @@ void MainContext::setupParameters(OfxParamSetHandle paramSet) {
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropCanUndo, 0, false));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropPersistant, 0, true));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropSecret, 0, true));
+
+	//property cheat code
+	handleStatus(parameterSuite->paramDefine(paramSet, kOfxParamTypeString, paramNames.cheatCode, &paramProps));
+	handleStatus(propertySuite->propSetString(paramProps, kOfxPropLabel, 0, "Cheat Code"));
+	handleStatus(propertySuite->propSetString(paramProps, kOfxParamPropDefault, 0, ""));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropAnimates, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropCanUndo, 0, false));
+	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropPersistant, 0, false));
 	handleStatus(propertySuite->propSetInt(paramProps, kOfxParamPropSecret, 0, true));
 }

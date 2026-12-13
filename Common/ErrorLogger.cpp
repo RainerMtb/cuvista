@@ -34,17 +34,17 @@ ErrorLogger& errorLogger() {
 }
 
 bool ErrorLogger::hasNoError() {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	return mErrorList.empty();
 }
 
 bool ErrorLogger::hasError() {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	return mErrorList.size() > 0;
 }
 
 void ErrorLogger::logError(const std::string& msg, ErrorSource source) {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	mErrorList.emplace_back(std::chrono::system_clock::now(), msg, source);
 }
 
@@ -53,29 +53,29 @@ void ErrorLogger::logError(const char* title, const char* msg, ErrorSource sourc
 }
 
 std::vector<ErrorEntry> ErrorLogger::getErrors() {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	return std::vector<ErrorEntry>(mErrorList.cbegin(), mErrorList.cend());
 }
 
 std::vector<FFmpegLog> ErrorLogger::getLogs() {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	return std::vector<FFmpegLog>(mFFmpegLog.cbegin(), mFFmpegLog.cend());
 }
 
 std::string ErrorLogger::getErrorMessage() {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	return mErrorList.empty() ? "no error" : mErrorList.front().msg;
 }
 
 void ErrorLogger::logFFmpeg(int logLevel, const std::string& msg) {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	mFFmpegLog.emplace_back(std::chrono::system_clock::now(), FFmpegLog::indexTotal, logLevel, msg);
 	FFmpegLog::indexTotal++;
 	while (mFFmpegLog.size() > 5000) mFFmpegLog.pop_front();
 }
 
 void ErrorLogger::logWarning(const std::string& msg) {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	mWarnings.push_back(msg);
 }
 
@@ -128,7 +128,7 @@ void ErrorLogger::printErrors(std::ostream& os, bool showVerbose) {
 }
 
 void ErrorLogger::clear() {
-	std::lock_guard<std::mutex> lock(mMutex);
+	std::lock_guard lock(mMutex);
 	mErrorList.clear();
 	mFFmpegLog.clear();
 	mWarnings.clear();

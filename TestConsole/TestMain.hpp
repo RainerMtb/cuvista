@@ -27,9 +27,11 @@
 #include "CpuFrame.hpp"
 #include "CudaFrame.hpp"
 #include "clMain.hpp"
+#include "clOfxRender.hpp"
 #include "AvxFrame.hpp"
 #include "FrameResult.hpp"
 #include "cuTest.cuh"
+#include "cuOfxRender.cuh"
 
 
 void matTest();
@@ -66,3 +68,4 @@ void illegalInstruction();
 
 void testZoom();
 void testSampler();
+void testOfxRender();

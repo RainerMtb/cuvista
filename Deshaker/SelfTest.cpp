@@ -94,7 +94,7 @@ void runSelfTest(util::MessagePrinter& out, std::vector<DeviceInfoBase*> deviceL
 			executor->computeStart(reader->frameIndex, frame.mResultPoints);
 			executor->computeTerminate(reader->frameIndex, frame.mResultPoints);
 			//input
-			ImageRGBA inputFirst(data.h, data.w);
+			ImageRgba inputFirst(data.h, data.w);
 			executor->getInput(0, inputFirst);
 
 			//input

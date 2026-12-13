@@ -28,7 +28,7 @@ ThreadPool::ThreadPool(size_t numThreads) :
 		auto loopFunc = [&, i] {
 			std::packaged_task<void()> pt;
 			while (true) {
-				std::unique_lock<std::mutex> lock(mMutexWork);
+				std::unique_lock lock(mMutexWork);
 				mCVwork.wait(lock, [&] { return mHasSharedWork || mJobs.size() || mCancelRequest; });
 				pt = std::packaged_task<void()>([] {});
 				if (mCancelRequest) {
@@ -46,7 +46,7 @@ ThreadPool::ThreadPool(size_t numThreads) :
 
 				pt();
 
-				std::unique_lock<std::mutex> lockDone(mMutexWork);
+				lock.lock();
 				mActive[i] = 0;
 				if (activeWorkers() == 0) {
 					mCVdone.notify_all();
@@ -73,7 +73,7 @@ int ThreadPool::activeWorkers() const {
 }
 
 std::future<void> ThreadPool::add(std::function<void()> job) {
-	std::unique_lock<std::mutex> lock(mMutexWork);
+	std::unique_lock lock(mMutexWork);
 	auto& task = mJobs.emplace(std::packaged_task<void()>(job));
 	auto fut = task.get_future();
 	mCVwork.notify_one();
@@ -90,11 +90,11 @@ void ThreadPool::addAndWait(std::function<void(size_t)> job, size_t iterStart, s
 }
 
 void ThreadPool::workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd) {
-	std::unique_lock<std::mutex> lock(mMutexWork);
+	std::unique_lock lock(mMutexWork);
 	size_t idx = iterStart;
 	std::mutex m;
 	auto sharedIndex = [&] {
-		std::unique_lock<std::mutex> lck(m);
+		std::lock_guard lck(m);
 		size_t temp = idx;
 		idx++;
 		mHasSharedWork = idx < iterEnd;
@@ -105,12 +105,12 @@ void ThreadPool::workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEn
 	lock.unlock();
 	mCVwork.notify_all();
 
-	std::unique_lock<std::mutex> lockDone(mMutexWork);
-	mCVdone.wait(lockDone, [&] { return activeWorkers() == 0 && mHasSharedWork == false; });
+	lock.lock();
+	mCVdone.wait(lock, [&] { return activeWorkers() == 0 && mHasSharedWork == false; });
 }
 
 void ThreadPool::shutdown() {
-	std::unique_lock<std::mutex> lock(mMutexWork);
+	std::unique_lock lock(mMutexWork);
 	mCancelRequest = true;
 	lock.unlock();
 	mCVwork.notify_all();

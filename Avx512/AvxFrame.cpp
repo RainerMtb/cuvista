@@ -173,14 +173,6 @@ void AvxFrame::adjustPyramid(int64_t frameIndex, std::span<float> lutGamma) {
 	createPyramidLevels(Y);
 }
 
-void AvxFrame::transform(AffineDataFloat trf, int h, int w, TransformContext trc, ThreadPoolBase& pool, bool isPreview, std::function<bool()> isAbort) {
-	std::vector<V16f> kernel = { trc.kernel[0], trc.kernel[1], trc.kernel[2], trc.kernel[3], trc.kernel[4] };
-	warpBack4(trf, trc.input, h, w, trc.buffer1, pool); 
-	filter4(trc.buffer1, h, w, trc.buffer2, kernel, pool);
-	filter4(trc.buffer2, w, h, trc.buffer3, kernel, pool);
-	unsharp4(trc.buffer1, h, w, trc.buffer3, trc.output, trc.unsharp4, pool);
-}
-
 void AvxFrame::outputData(int64_t frameIndex, AffineDataFloat trf) {
 	//util::ConsoleTimer ic("avx output");
 	size_t idx = frameIndex % mInput.size();
@@ -189,9 +181,12 @@ void AvxFrame::outputData(int64_t frameIndex, AffineDataFloat trf) {
 
 	yuvToFloat4(input, mFilterResult4);
 	if (mData.bgmode == BackgroundMode::COLOR) mBackground.copyTo(mWarped);
+	std::vector<V16f> kernel = { mFilterKernels4[0], mFilterKernels4[1], mFilterKernels4[2], mFilterKernels4[3], mFilterKernels4[4] };
 
-	TransformContext trc = { mFilterResult4, mOutput, mWarped, mFilterBuffer4, mFilterResult4, mFilterKernels4, mData.unsharp4 };
-	transform(trf, mData.h, mData.w, trc, mPool);
+	warpBack4(trf, mFilterResult4, mData.h, mData.w, mWarped, mPool);
+	filter4(mWarped, mData.h, mData.w, mFilterBuffer4, kernel, mPool);
+	filter4(mFilterBuffer4, mData.w, mData.h, mFilterResult4, kernel, mPool);
+	unsharp4(mWarped, mData.h, mData.w, mFilterResult4, mOutput, mData.unsharp4, mPool);
 }
 
 void AvxFrame::getOutput(int64_t frameIndex, Image8& image) const {
@@ -233,9 +228,116 @@ void AvxFrame::getInput(int64_t frameIndex, Image8& image) const {
 
 
 //----------------------------------------------------
-// ----- IMPLEMENTATION DETAILS ----------------------
+// ----- STATIC BICUBIC TRANSFORM --------------------
 //----------------------------------------------------
 
+static V4f interpBicubicCompute(V16f p[4], float x, float y) {
+	//interpolate along pixel rows
+	V16f result = V16f::interpBicubic(p, x);
+
+	//interpolate along pixel column
+	V4f in[4];
+	in[0] = _mm512_castps512_ps128(result);
+	in[1] = _mm512_extractf32x4_ps(result, 1);
+	in[2] = _mm512_extractf32x4_ps(result, 2);
+	in[3] = _mm512_extractf32x4_ps(result, 3);
+	return V4f::interpBicubic(in, y);
+}
+
+static V4f interpBicubic(V16f data[4], float dx, float dy) {
+	//transpose pixels inside avx512 vectors
+	data[0] = _mm512_shuffle_f32x4(data[0], data[0], mask8(0, 2, 1, 3));
+	data[1] = _mm512_shuffle_f32x4(data[1], data[1], mask8(1, 3, 0, 2));
+	data[2] = _mm512_shuffle_f32x4(data[2], data[2], mask8(0, 2, 1, 3));
+	data[3] = _mm512_shuffle_f32x4(data[3], data[3], mask8(1, 3, 0, 2));
+
+	V16f transposed[4];
+	transposed[1] = _mm512_shuffle_f32x4(data[0], data[1], mask8(0, 1, 2, 3));
+	data[1] = _mm512_shuffle_f32x4(data[1], data[0], mask8(0, 1, 2, 3));
+	transposed[3] = _mm512_shuffle_f32x4(data[2], data[3], mask8(0, 1, 2, 3));
+	data[3] = _mm512_shuffle_f32x4(data[3], data[2], mask8(0, 1, 2, 3));
+
+	transposed[0] = _mm512_shuffle_f32x4(transposed[1], transposed[3], mask8(0, 2, 0, 2));
+	transposed[2] = _mm512_shuffle_f32x4(transposed[1], transposed[3], mask8(1, 3, 1, 3));
+	transposed[1] = _mm512_shuffle_f32x4(data[1], data[3], mask8(2, 0, 2, 0));
+	transposed[3] = _mm512_shuffle_f32x4(data[1], data[3], mask8(3, 1, 3, 1));
+	return interpBicubicCompute(transposed, dx, dy);
+}
+
+void AvxFrame::transform(AffineDataFloat trf, const Matf4& src, Matf4& dest, ThreadPoolBase& pool, bool isPreview, std::function<bool()> isAbort) {
+	assert(src.rows() == dest.rows() && src.cols() == dest.cols() && "invalid dimensions");
+	assert(src.strideInBytes() % 64 == 0 && dest.strideInBytes() % 64 == 0 && "invalid stride for avx512");
+
+	auto func = [&] (size_t r) {
+		for (size_t c = 0; c < src.cols(); c++) {
+			//warp back coordinates
+			float x0 = float(c);
+			float y0 = float(r);
+			float x = std::fmaf(x0, trf.m00, std::fmaf(y0, trf.m01, trf.m02));
+			float y = std::fmaf(x0, trf.m10, std::fmaf(y0, trf.m11, trf.m12));
+			if (x >= 0.0f && x <= src.width() - 1 && y >= 0.0f && y <= src.height() - 1) {
+
+				//interpolate at coordidantes
+				float flx = std::floor(x), fly = std::floor(y);
+				float dx = x - flx, dy = y - fly;
+				int ix = int(flx), iy = int(fly);
+
+				V4f result;
+				V16f work[4];
+				if (ix > 0 && ix < src.width() - 2 && iy > 0 && iy < src.height() - 2) {
+					//load pixels directly from image memory
+					const Float4* ptr = src.addr(iy - 1, ix - 1);
+					for (int i = 0; i < 4; i++) {
+						work[i] = ptr;
+						ptr += src.stride();
+					}
+					result = interpBicubic(work, dx, dy);
+
+				} else {
+					//load clamped pixels individually
+					for (int c = 0; c < 4; c++) {
+						int col = std::clamp(ix - 1 + c, 0, src.width() - 1);
+						Float4 input[4];
+						for (int r = 0; r < 4; r++) {
+							int row = std::clamp(iy - 1 + r, 0, src.height() - 1);
+							input[r] = src.at(row, col);
+						}
+						work[c] = input;
+					}
+					result = interpBicubicCompute(work, dx, dy);
+				}
+
+				//store one result pixel
+				result.storeu(dest.addr(r, c));
+			}
+		}
+	};
+	pool.addAndWait(func, 0, src.rows());
+}
+
+void AvxFrame::renderBanner(ImageFloat& dest, const ImageFloat& banner, ThreadPoolBase& pool, int bannerOffset, int bannerY, float alpha) {
+	__m512 one = _mm512_set1_ps(1.0f);
+
+	auto func = [&] (size_t r) {
+		const float* srcPtr = banner.row(r) + bannerOffset * 4;
+		float* destPtr = dest.row(r + bannerY);
+		for (size_t c = 0; c < dest.width(); c += 4) {
+			V16f vsrc = _mm512_mask_loadu_ps(one, 0b01110111'01110111, srcPtr);
+			V16f vdest = destPtr;
+			vdest = vdest * (1.0f - alpha) + vsrc * alpha;
+			vdest.storeu(destPtr);
+
+			srcPtr += 16;
+			destPtr += 16;
+		}
+	};
+	pool.addAndWait(func, 0, banner.rows());
+}
+
+
+//----------------------------------------------------
+// ----- IMPLEMENTATION DETAILS ----------------------
+//----------------------------------------------------
 
 static V16f rotsum(V16f x, std::span<V16f> ks) {
 	V16f sum = x * ks[0];
@@ -367,7 +469,7 @@ void AvxFrame::yuvToFloat4(const ImageYuv& yuv, AvxMatf& dest) {
 	auto func = [&] (size_t r) {
 		__m128i v = _mm_set1_epi8(val);
 		float* destPtr = dest.addr(r, 0);
-		for (int c = 0; c < yuv.w(); c += 4) {
+		for (int c = 0; c < yuv.width(); c += 4) {
 			v = _mm_mask_expandloadu_epi8(v, 0x4444, yuv.addr(0, r, c)); //y
 			v = _mm_mask_expandloadu_epi8(v, 0x2222, yuv.addr(1, r, c)); //u
 			v = _mm_mask_expandloadu_epi8(v, 0x1111, yuv.addr(2, r, c)); //v
@@ -376,7 +478,7 @@ void AvxFrame::yuvToFloat4(const ImageYuv& yuv, AvxMatf& dest) {
 			vuyxData.storeu(destPtr + c * 4);
 		}
 	};
-	mPool.addAndWait(func, 0, yuv.h());
+	mPool.addAndWait(func, 0, yuv.height());
 }
 
 V8d AvxFrame::sd(int c1, int c2, int y0, int x0, const AvxMatf& Y) {
@@ -817,9 +919,9 @@ void AvxFrame::writeYuv(Image8& dest) const {
 
 				uchar* ptr = dest.data() + r * dest.stride() + c / 4;
 				_mm_mask_storeu_epi8(ptr, 0x000F, yuv);
-				ptr += dest.h() * dest.stride() - 4;
+				ptr += dest.height() * dest.stride() - 4;
 				_mm_mask_storeu_epi8(ptr, 0x00F0, yuv);
-				ptr += dest.h() * dest.stride() - 4;
+				ptr += dest.height() * dest.stride() - 4;
 				_mm_mask_storeu_epi8(ptr, 0x0F00, yuv);
 			}
 		}
@@ -862,9 +964,9 @@ void AvxFrame::yuvToRgba(const ImageYuv& yuv, Image8& dest) const {
 		auto vidx = dest.colorIndex();
 		V16f fu = { mFactorU[vidx[0]], mFactorU[vidx[1]], mFactorU[vidx[2]], mFactorU[vidx[3]] };
 		V16f fv = { mFactorV[vidx[0]], mFactorV[vidx[1]], mFactorV[vidx[2]], mFactorV[vidx[3]] };
-		for (size_t r = workIndex(); r < yuv.h(); r = workIndex()) {
+		for (size_t r = workIndex(); r < yuv.height(); r = workIndex()) {
 			uchar* destPtr = dest.row(r);
-			for (int c = 0; c < yuv.w(); c += 4) {
+			for (int c = 0; c < yuv.width(); c += 4) {
 				__m512 y = _mm512_cvtepi32_ps(_mm512_cvtepu8_epi32(_mm_maskz_expandloadu_epi8(0x1111, yuv.addr(0, r, c))));
 				y = _mm512_permute_ps(y, 0);
 				__m512 u = _mm512_cvtepi32_ps(_mm512_cvtepu8_epi32(_mm_maskz_expandloadu_epi8(0x1111, yuv.addr(1, r, c))));
@@ -875,7 +977,7 @@ void AvxFrame::yuvToRgba(const ImageYuv& yuv, Image8& dest) const {
 			}
 		}
 	};
-	mPool.workAndWait(func, 0, yuv.h());
+	mPool.workAndWait(func, 0, yuv.height());
 }
 
 

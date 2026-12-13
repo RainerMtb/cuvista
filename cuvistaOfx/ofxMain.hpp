@@ -25,6 +25,23 @@
 
 namespace ofx {
 
+	enum class RenderDevice {
+		CPU,
+		AVX2,
+		AVX512,
+		OPEN_CL,
+		CUDA,
+		UNKNOWN,
+	};
+	inline std::map<RenderDevice, std::string> renderDeviceNames {
+		{ RenderDevice::CPU, "CPU" },
+		{ RenderDevice::AVX2, "AVX2" },
+		{ RenderDevice::AVX512, "AVX512" },
+		{ RenderDevice::OPEN_CL, "OPEN_CL" },
+		{ RenderDevice::CUDA, "CUDA" },
+		{ RenderDevice::UNKNOWN, "UNKNOWN" },
+	};
+
 	class ProgressContext;
 	class PluginContext;
 
@@ -38,6 +55,7 @@ namespace ofx {
 		const char* info = "info";
 		const char* flag = "flag";
 		const char* dirtyFlag = "dirtyFlag";
+		const char* cheatCode = "cheatCode";
 	};
 	inline ParamNames paramNames;
 

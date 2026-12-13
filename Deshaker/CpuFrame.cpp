@@ -319,7 +319,7 @@ void CpuFrame::transform(AffineDataFloat trf, const Matf4& src, Matf4& dest, Thr
 			float y = std::fmaf(x0, trf.m10, std::fmaf(y0, trf.m11, trf.m12));
 			if (x >= 0.0f && x <= src.width() - 1 && y >= 0.0f && y <= src.height() - 1) {
 				Float4 result = src.interpBicubic(x, y);
-				dest.at(r, c) = std::clamp(result, 0.0f, 1.0f);
+				dest.at(r, c) = result;
 			}
 		}
 	};

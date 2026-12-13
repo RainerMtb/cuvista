@@ -170,7 +170,7 @@ void PlayerWriter::writeOutput(const FrameExecutor& executor) {
         errorLogger().logError("cannot map video frame");
 
     } else {
-        ImageRGBA image(mVideoFrame.height(), mVideoFrame.width(), mVideoFrame.bytesPerLine(0), mVideoFrame.bits(0));
+        ImageRgba image(mVideoFrame.height(), mVideoFrame.width(), mVideoFrame.bytesPerLine(0), mVideoFrame.bits(0));
         executor.getOutput(frameIndex, image);
         executor.stretchImage(image, mStretcher);
         mVideoFrame.unmap();

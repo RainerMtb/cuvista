@@ -68,6 +68,9 @@ namespace im {
 	};
 
 
+	using ImageFloat = ImageBase<float>;
+
+
 	class ImageFloat4 : public ImageBase<float> {
 
 	public:
@@ -175,15 +178,15 @@ namespace im {
 	};
 
 
-	class ImageBGRA : public Image8bgr {
+	class ImageBgra : public Image8bgr {
 
 	public:
-		ImageBGRA(int h, int w, int stride, uchar* data);
-		ImageBGRA(int h, int w, int stride);
-		ImageBGRA(int h, int w);
-		ImageBGRA();
+		ImageBgra(int h, int w, int stride, uchar* data);
+		ImageBgra(int h, int w, int stride);
+		ImageBgra(int h, int w);
+		ImageBgra();
 
-		static ImageBGRA readBmpFile(const std::string& filename);
+		static ImageBgra readBmpFile(const std::string& filename);
 
 		constexpr ImageType imageType() const override { return ImageType::BGRA; }
 
@@ -191,28 +194,30 @@ namespace im {
 	};
 
 
-	class ImageRGBA : public Image8bgr {
+	class ImageRgba : public Image8bgr {
 
 	public:
-		ImageRGBA(int h, int w, int stride, uchar* data);
-		ImageRGBA(int h, int w, int stride);
-		ImageRGBA(int h, int w);
-		ImageRGBA();
+		ImageRgba(int h, int w, int stride, uchar* data);
+		ImageRgba(int h, int w, int stride);
+		ImageRgba(int h, int w);
+		ImageRgba();
 
-		static ImageRGBA readBmpFile(const std::string& filename);
+		static ImageRgba readBmpFile(const std::string& filename);
 
 		constexpr ImageType imageType() const override { return ImageType::RGBA; }
 	};
 
 
-	class ImageRGBAf4 : public ImageBase<float> {
+	class ImageRgbaF4 : public ImageBase<float> {
 
 	public:
-		ImageRGBAf4(int h, int w, int stride, Float4* data);
-		ImageRGBAf4(int h, int w, int stride, float* data);
-		ImageRGBAf4(int h, int w, int stride);
-		ImageRGBAf4(int h, int w);
-		ImageRGBAf4();
+		ImageRgbaF4(int h, int w, int stride, Float4* data);
+		ImageRgbaF4(int h, int w, int stride, float* data);
+		ImageRgbaF4(int h, int w, int stride);
+		ImageRgbaF4(int h, int w);
+		ImageRgbaF4();
+
+		static ImageRgbaF4 readBmpFile(const std::string& filename);
 
 		constexpr ImageType imageType() const override { return ImageType::RGBA; }
 	};
@@ -220,7 +225,7 @@ namespace im {
 
 	//implement template method here
 	template <class T> void ImageBase<T>::saveBmpColor(const std::string& filename) const {
-		ImageBgr bgr(h(), w());
+		ImageBgr bgr(height(), width());
 		this->convertTo(bgr);
 		bgr.saveBmpColor(filename);
 	}

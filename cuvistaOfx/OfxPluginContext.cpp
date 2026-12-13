@@ -25,13 +25,14 @@
 #include "CpuFrame.hpp"
 #include "AvxFrame.hpp"
 #include "cuOfxRender.cuh"
+#include "clOfxRender.hpp"
 
 using namespace ofx;
 
 
 const OfxImageFloat& PluginContext::getBanner(int h, int w) {
 	ImageSize key = { h, w };
-	std::lock_guard<std::mutex> lock(main.bannerMutex);
+	std::lock_guard lock(main.bannerMutex);
 	auto pair = main.bannerMap.try_emplace(key, OfxBanner::bannerSize(h, w));
 	if (pair.second) {
 		debugLogger().format("new banner {}:{}, count={}", w, h, main.bannerMap.size());
@@ -64,7 +65,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 
 	if (gui->checkNewWindow()) {
 		debugLogger().format("stabilize start on thread {}", threadId());
-		handleStatus(main.parameterSuite->paramSetValue(mParamDirtyFlag, true));
+		main.paramSetValue(mParamDirtyFlag, true);
 		OfxPropertySetHandle clipProperties;
 		status = main.imageEffectSuite->clipGetPropertySet(mSrcClip, &clipProperties);
 
@@ -79,8 +80,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 		std::string pixelDepth = main.getString(clipProperties, kOfxImageEffectPropPixelDepth);
 		std::string components = main.getString(clipProperties, kOfxImageEffectPropComponents);
 
-		double radsec;
-		handleStatus(main.parameterSuite->paramGetValue(mParamRadius, &radsec));
+		double radsec = main.getParamValue<double>(mParamRadius);
 		int radius = (int) std::round(radsec * frameRate);
 
 		debugLogger().format(
@@ -89,7 +89,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 		);
 
 		gui->init();
-		ImageRGBA inputImage(mClipHeight, mClipWidth);
+		ImageRgba inputImage(mClipHeight, mClipWidth);
 		mTrajectory.clear();
 		bool isCancel = false;
 
@@ -142,7 +142,7 @@ OfxStatus PluginContext::stabilize(OfxImageEffectHandle effect, OfxPropertySetHa
 
 		} else {
 			debugLogger().format("stabilize done, frames {}:{}", timelineStart, timelineEnd);
-			handleStatus(main.parameterSuite->paramSetValue(mParamDirtyFlag, false));
+			main.paramSetValue(mParamDirtyFlag, false);
 			mTimelineStart = (int64_t) timelineStart;
 			mTimelineEnd = (int64_t) timelineEnd;
 
@@ -174,8 +174,6 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 	OfxRectI renderWindow;
 	double time = main.getDouble(inArgs, kOfxPropTime);
 	handleStatus(main.propertySuite->propGetIntN(inArgs, kOfxImageEffectPropRenderWindow, 4, &renderWindow.x1));
-	double renderScale[2];
-	handleStatus(main.propertySuite->propGetDoubleN(inArgs, kOfxImageEffectPropRenderScale, 2, renderScale));
 	
 	//input image
 	OfxPropertySetHandle srcImg = nullptr;
@@ -192,7 +190,6 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 	main.propertySuite->propGetPointer(srcImg, kOfxImagePropData, 0, &srcPtr);
 	int srcH = srcBounds.y2 - srcBounds.y1;
 	int srcW = srcBounds.x2 - srcBounds.x1;
-	float* srcData = static_cast<float*>(srcPtr);
 	std::string srcPixelDepth = main.getString(srcImg, kOfxImageEffectPropPixelDepth);
 	std::string srcComponents = main.getString(srcImg, kOfxImageEffectPropComponents);
 
@@ -211,7 +208,6 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 	main.propertySuite->propGetPointer(destImg, kOfxImagePropData, 0, &destPtr);
 	int destH = destBounds.y2 - destBounds.y1;
 	int destW = destBounds.x2 - destBounds.x1;
-	float* destData = static_cast<float*>(destPtr);
 	std::string destPixelDepth = main.getString(srcImg, kOfxImageEffectPropPixelDepth);
 	std::string destComponents = main.getString(srcImg, kOfxImageEffectPropComponents);
 
@@ -222,131 +218,52 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 
 	//render status from host
 	int isPreview = 0;
-	isPreview &= main.getIntOrValue(0, inArgs, kOfxImageEffectPropRenderQualityDraft);
-	isPreview &= main.getIntOrValue(0, inArgs, kOfxImageEffectPropThumbnailRender);
+	isPreview &= main.getIntOrDefault(0, inArgs, kOfxImageEffectPropRenderQualityDraft);
+	isPreview &= main.getIntOrDefault(0, inArgs, kOfxImageEffectPropThumbnailRender);
 
+	double renderScale[2];
+	handleStatus(main.propertySuite->propGetDoubleN(inArgs, kOfxImageEffectPropRenderScale, 2, renderScale));
 	if (renderScale[0] < 0.25 || renderScale[1] < 0.25) {
 		isPreview = 1;
 	}
 
-	//shall we render and output frame or show the banner
-	int dirtyFlag;
-	handleStatus(main.parameterSuite->paramGetValue(mParamDirtyFlag, &dirtyFlag));
-	debugLogger().format(
-		"render context={} dirty={} clip={}:{} frame={} src={}:{} dest={}:{}, renderScale={:.3f}:{:.3f}, preview={}, thread={}", 
-		mPluginIndex, dirtyFlag, clipW, clipH, time, srcW, srcH, destW, destH, renderScale[0], renderScale[1], isPreview, threadId()
-	);
+	//check rendering device
+	RenderDevice renderDevice = RenderDevice::CPU;
+	if (main.mData.hasAvx512() && srcRowBytes % 64 == 0 && destRowBytes % 64 == 0)
+		renderDevice = RenderDevice::AVX512;
+	if (main.getIntOrDefault(0, inArgs, kOfxImageEffectPropOpenCLEnabled))
+		renderDevice = RenderDevice::OPEN_CL;
+	if (main.getIntOrDefault(0, inArgs, kOfxImageEffectPropCudaEnabled) && destRowBytes % 32 == 0 && srcRowBytes % 32 == 0)
+		renderDevice = RenderDevice::CUDA;
 
-	auto funcAbort = [&] { 
-		int abort = main.imageEffectSuite->abort(effect);
-		if (abort) debugLogger().log("render abort");
-		return abort;
-	};
-
-	//check gpu rendering
-	int isCudaRender = main.getIntOrValue(0, inArgs, kOfxImageEffectPropCudaEnabled);
-	int isOpenClRender = main.getIntOrValue(0, inArgs, kOfxImageEffectPropOpenCLEnabled);
-
+	//check properties
 	bool isSame = true;
 	isSame &= srcW == destW && srcH == destH;
 	isSame &= srcPixelDepth == kOfxBitDepthFloat && destPixelDepth == kOfxBitDepthFloat;
 	isSame &= srcComponents == kOfxImageComponentRGBA && destComponents == kOfxImageComponentRGBA;
+	isSame &= srcRowBytes == destRowBytes;
 
-	OfxStatus returnStatus = kOfxStatOK;
+	//shall we render and output frame or show the banner
+	int dirtyFlag = main.getParamValue<int>(mParamDirtyFlag);
+
+	//zoom for this frame
+	double zoom = main.getParamValueAtTime<double>(mParamZoom, time);
+
+	//debug message
+	debugLogger().format(
+		"render ctx={} dev={} dirty={:s} frame={} clip={}:{} src={}:{} dest={}:{}, renderScale={:.3f}:{:.3f}, thread={}", 
+		mPluginIndex, renderDeviceNames[renderDevice], dirtyFlag == 1, time, clipW, clipH, srcW, srcH, destW, destH, renderScale[0], renderScale[1], threadId()
+	);
+
 	if (isSame) {
-		if (dirtyFlag) {
-			//--------------- copy input frame and inset banner
-
-			//get banner
-			const OfxImageFloat& banner = getBanner(srcH, srcW);
-			int bannerOffset = int(time * 4) % srcW;
-			int bannerY = (srcH - banner.h()) / 2;
-			float bannerAlpha = 0.6f;
-
-			if (isCudaRender) {
-				void* cudaStreamPtr;
-				main.propertySuite->propGetPointer(inArgs, kOfxImageEffectPropCudaStream, 0, &cudaStreamPtr);
-
-				//source and destination frames
-				cuMatf4 srcMat(srcPtr, srcH, srcW, srcRowBytes / sizeof(float4));
-				cuMatf4 destMat(destPtr, destH, destW, destRowBytes / sizeof(float4));
-				cu::cudaRenderBanner(cudaStreamPtr, srcMat, destMat, banner, bannerOffset, bannerY, bannerAlpha);
-
-			} else if (isOpenClRender) {
-				//TODO
-
-			} else {
-				//source image
-				OfxImageFloat srcImage(srcH, srcW, srcRowBytes / sizeof(float), srcData);
-
-				//create destination image
-				OfxImageFloat destImage(destH, destW, destRowBytes / sizeof(float), destData);
-
-				//copy input to output
-				srcImage.copyTo(destImage);
-
-				//insert banner
-				if (funcAbort() == false) {
-					banner.copyTo(0, bannerOffset, banner.h(), srcW, destImage, bannerY, 0, bannerAlpha);
-				}
-			}
-
-		} else {
-			//--------------- produce output frame
-
-			//zoom for this frame
-			double zoom;
-			handleStatus(main.parameterSuite->paramGetValueAtTime(mParamZoom, time, &zoom));
-
-			//transform
-			int64_t frameIndex = int64_t(time) - mTimelineStart;
-			double dx = 20 * renderScale[0];
-			double dy = -50 * renderScale[1];
-			AffineTransform trf(zoom, -0.2, dx, dy);
-
-			//transform context on selected device
-			if (isCudaRender) {
-				void* cudaStreamPtr;
-				main.propertySuite->propGetPointer(inArgs, kOfxImageEffectPropCudaStream, 0, &cudaStreamPtr);
-				cuMatf4 srcMat(srcPtr, srcH, srcW, srcRowBytes / sizeof(float4));
-				cuMatf4 destMat(destPtr, destH, destW, destRowBytes / sizeof(float4));
-				cu::cudaTransform(cudaStreamPtr, srcMat, destMat, trf, isPreview);
-
-			} else if (isOpenClRender) {
-				//TODO
-
-			} else if (main.mData.hasAvx512() && srcRowBytes % 64 == 0 && destRowBytes % 64 == 0) {
-				//source and destination frames
-				StridedMat<float> srcImage = StridedMat<float>::fromData(srcPtr, srcH, srcW * 4, srcRowBytes);
-				StridedMat<float> destImage = StridedMat<float>::fromData(destPtr, destH, destW * 4, destRowBytes);
-				std::memset(destPtr, 0, destH * destRowBytes);
-
-				//allocate buffer memory
-				OfxMatf buffer1 = OfxMatf::allocate(srcH, util::alignValue(srcW * 4, 16));
-				OfxMatf buffer2 = OfxMatf::allocate(srcW, util::alignValue(srcH * 4, 16)); //transposed buffer
-				OfxMatf buffer3 = OfxMatf::allocate(srcH, util::alignValue(srcW * 4, 16));
-				
-				buffer1.setValues(0.0f);
-				AvxFrame::TransformContext trc = { srcImage, destImage, buffer1, buffer2, buffer3, main.filterKernel4, main.unsharp4 };
-				AvxFrame::transform(trf, srcH, srcW, trc, main.mPool, isPreview, funcAbort);
-				//debugLogger().format("render output {:X}", destImage.crc());
-
-			} else {
-				//source and destination frames
-				StridedMat<Float4> srcImage = StridedMat<Float4>::fromData(srcPtr, srcH, srcW, srcRowBytes);
-				StridedMat<Float4> destImage = StridedMat<Float4>::fromData(destPtr, destH, destW, destRowBytes);
-				std::memset(destPtr, 0, destH * destRowBytes);
-				CpuFrame::transform(trf, srcImage, destImage, main.mPool, isPreview, funcAbort);
-				//debugLogger().format("render output {:X}", destImage.crc());
-			}
-		}
+		renderFunc(effect, inArgs, outArgs, renderDevice, srcPtr, destPtr, time, zoom, srcH, srcW, srcRowBytes, renderScale, dirtyFlag, isPreview);
 
 	} else {
-		errorLogger().logError(std::format("invalid frame dimensions, input {}:{}, output {}:{}", srcW, srcH, destW, destH));
-		returnStatus = kOfxStatFailed;
+		errorLogger().logError("invalid properties for input and output frame");
 	}
 
 	//check after render
+	OfxStatus returnStatus = kOfxStatOK;
 	if (errorLogger().hasError()) {
 		for (const ErrorEntry& entry : errorLogger().getErrors()) {
 			debugLogger().log(entry.msg);
@@ -361,12 +278,121 @@ OfxStatus PluginContext::render(OfxImageEffectHandle effect, OfxPropertySetHandl
 }
 
 
+void PluginContext::renderFunc(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs, RenderDevice renderDevice,
+	void* srcPtr, void* destPtr, double time, double zoom, int h, int w, int rowBytes, double renderScale[2], int isDirty, int isPreview) 
+{
+	//check for abort call from host
+	auto funcAbort = [&] {
+		int abort = main.imageEffectSuite->abort(effect);
+		if (abort) debugLogger().log("render abort");
+		return abort;
+	};
+
+	//transform
+	int64_t frameIndex = int64_t(time) - mTimelineStart;
+	double dx = 20 * renderScale[0];
+	double dy = -50 * renderScale[1];
+	AffineTransform trf(zoom, -0.2, dx, dy);
+
+	//get banner
+	const OfxImageFloat& banner = getBanner(h, w);
+	int bannerOffset = int(time * 4) % w;
+	int bannerY = (h - banner.height()) / 2;
+	float bannerAlpha = 0.6f;
+
+	if (renderDevice == RenderDevice::CUDA) {
+		//----------------- render with cuda ----------------------------
+		void* cudaStreamPtr;
+		main.propertySuite->propGetPointer(inArgs, kOfxImageEffectPropCudaStream, 0, &cudaStreamPtr);
+		cudaStream_t cs = static_cast<cudaStream_t>(cudaStreamPtr);
+
+		//source and destination frames
+		cuMatf4 srcMat(srcPtr, h, w, rowBytes / sizeof(float4));
+		cuMatf4 destMat(destPtr, h, w, rowBytes / sizeof(float4));
+
+		if (isDirty) {
+			cu::cudaRenderBanner(cs, srcMat, destMat, banner, bannerOffset, bannerY, bannerAlpha);
+
+		} else {
+			cu::cudaTransform(cs, srcMat, destMat, trf, isPreview);
+		}
+
+	} else if (renderDevice == RenderDevice::OPEN_CL) {
+		//----------------- render with opencl ----------------------------
+		void* cl_queue_ptr;
+		main.propertySuite->propGetPointer(inArgs, kOfxImageEffectPropOpenCLCommandQueue, 0, &cl_queue_ptr);
+		cl_command_queue cl_queue = static_cast<cl_command_queue>(cl_queue_ptr);
+		cl::CommandQueue queue(cl_queue, true); //do not delete the command queue on exit, is handled by host
+
+		cl::Buffer srcBuffer(static_cast<cl_mem>(srcPtr), true);
+		cl::Buffer destBuffer(static_cast<cl_mem>(destPtr), true);
+
+		if (isDirty) {
+			cl::oclBufferRenderBanner(queue, srcBuffer, destBuffer, h, w, rowBytes / sizeof(float4), banner, bannerOffset, bannerY, bannerAlpha);
+
+		} else {
+			cl::oclBufferTransform(queue, srcBuffer, destBuffer, h, w, rowBytes / sizeof(float4), trf, isPreview);
+		}
+
+	} else if (renderDevice == RenderDevice::AVX512) {
+		//----------------- render with avx512 ----------------------------
+		if (isDirty) {
+			OfxImageFloat destImage(h, w, rowBytes, destPtr);
+			std::memcpy(destPtr, srcPtr, h * rowBytes);
+			AvxFrame::renderBanner(destImage, banner, main.mPool, bannerOffset, bannerY, bannerAlpha);
+
+		} else {
+			StridedMat<Float4> srcMat = StridedMat<Float4>::fromData(srcPtr, h, w, rowBytes);
+			StridedMat<Float4> destMat = StridedMat<Float4>::fromData(destPtr, h, w, rowBytes);
+			std::memset(destPtr, 0, h * rowBytes);
+			AvxFrame::transform(trf, srcMat, destMat, main.mPool, isPreview);
+		}
+
+	} else if (renderDevice == RenderDevice::CPU) {
+		//----------------- render with cpu ----------------------------
+		if (isDirty) {
+			OfxImageFloat destImage(h, w, rowBytes, destPtr);
+			std::memcpy(destPtr, srcPtr, h * rowBytes);
+
+			//insert banner
+			if (funcAbort() == false) {
+				banner.copyTo(0, bannerOffset, banner.height(), w, destImage, bannerY, 0, bannerAlpha);
+			}
+
+		} else {
+			//source and destination frames
+			StridedMat<Float4> srcMat = StridedMat<Float4>::fromData(srcPtr, h, w, rowBytes);
+			StridedMat<Float4> destMat = StridedMat<Float4>::fromData(destPtr, h, w, rowBytes);
+			std::memset(destPtr, 0, h * rowBytes);
+
+			if (funcAbort() == false) {
+				CpuFrame::transform(trf, srcMat, destMat, main.mPool, isPreview, funcAbort);
+			}
+		}
+
+	} else {
+		errorLogger().logError("invalid render device selection");
+	}
+}
+
+
 std::string PluginContext::contextInfo(OfxImageEffectHandle effect) {
 	double frameRange[2];
 	double timelineStart = 0.0;
 	double timelineEnd = 0.0;
 	OfxStatus status;
 
+	//host info
+	std::string hasOclRenderBuffer = main.getStringOrDefault("false", main.host->host, kOfxImageEffectPropOpenCLRenderSupported);
+	std::string hasOclRenderImages = main.getStringOrDefault("false", main.host->host, kOfxImageEffectPropOpenCLSupported);
+	std::string hasCudaRender = main.getStringOrDefault("false", main.host->host, kOfxImageEffectPropCudaRenderSupported);
+	
+	std::string hostInfo = std::format(
+		"Plugin Host:\n{}, Api Version {}\nRender OpenCl Buffer: {}\nRender OpenCl Images: {}\nRender Cuda: {}",
+		main.hostName, main.hostApiVersion, hasOclRenderBuffer, hasOclRenderImages, hasCudaRender
+	);
+
+	//clip info
 	OfxPropertySetHandle clipProperties;
 	status = main.imageEffectSuite->clipGetPropertySet(mSrcClip, &clipProperties);
 	status = main.propertySuite->propGetDoubleN(clipProperties, kOfxImageEffectPropFrameRange, 2, frameRange);
@@ -374,11 +400,11 @@ std::string PluginContext::contextInfo(OfxImageEffectHandle effect) {
 	status = main.timelineSuite->getTimeBounds(effect, &timelineStart, &timelineEnd);
 	double par = main.getDouble(clipProperties, kOfxImagePropPixelAspectRatio);
 
-	std::string context = std::format(
-		"Plugin Host:\n{}, Api Version {}\n\nCurrent Clip:\nFrame Size: {} x {}, frames: {}, fps: {:.3f}, par: {:.3f}\nCurrent Timeline from {} to {}\n\n",
-		main.hostName, main.hostApiVersion, mClipWidth, mClipHeight, frameRange[1] - frameRange[0], frameRate, par, timelineStart, timelineEnd
+	std::string clipInfo = std::format("Current Clip:\nFrame Size: {} x {}, frames: {}, fps: {:.3f}, par: {:.3f}\nCurrent Timeline from {} to {}\n\n",
+		mClipWidth, mClipHeight, frameRange[1] - frameRange[0], frameRate, par, timelineStart, timelineEnd
 	);
-	return context;
+
+	return hostInfo + "\n\n" + clipInfo;
 }
 
 
@@ -397,14 +423,13 @@ void PluginContext::showInfo(OfxImageEffectHandle effect, OfxPropertySetHandle i
 
 
 void PluginContext::setFlagValue() {
-	int flagValue;
-	handleStatus(main.parameterSuite->paramGetValue(mParamFlag, &flagValue));
-	handleStatus(main.parameterSuite->paramSetValue(mParamFlag, flagValue + 1));
+	int flagValue = main.getParamValue<int>(mParamFlag);
+	main.paramSetValue(mParamFlag, flagValue + 1);
 }
 
 
 void PluginContext::setDeviceIndex(int index) {
-	handleStatus(main.parameterSuite->paramSetValue(mParamDevice, index));
+	main.paramSetValue(mParamDevice, index);
 }
 
 

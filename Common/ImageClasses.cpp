@@ -47,7 +47,7 @@ namespace im {
 	}
 
 	ImageStretcher::ImageStretcher(const Image8& image, int sourceWidth) :
-		ImageStretcher(sourceWidth, image.w(), image.cols())
+		ImageStretcher(sourceWidth, image.width(), image.cols())
 	{}
 
 	ImageStretcher::ImageStretcher() :
@@ -60,7 +60,7 @@ namespace im {
 	}
 
 	void Image8::stretch(const ImageStretcher& stretcher, ThreadPoolBase& pool) {
-		assert(w() == stretcher.targetWidth && cols() == stretcher.f.size() && cols() == stretcher.x0.size() && cols() == stretcher.x1.size() && "invalid parameters");
+		assert(width() == stretcher.targetWidth && cols() == stretcher.f.size() && cols() == stretcher.x0.size() && cols() == stretcher.x1.size() && "invalid parameters");
 		if (stretcher.sourceWidth == stretcher.targetWidth) return;
 
 		constexpr uint32_t maxVal = 1 << 16;
@@ -83,7 +83,7 @@ namespace im {
 				ptr[c] = x / maxVal;
 			}
 		};
-		pool.addAndWait(fcn, 0, h());
+		pool.addAndWait(fcn, 0, height());
 	}
 
 
@@ -103,9 +103,9 @@ namespace im {
 	void ImageBgr::saveBmpColor(const std::string& filename) const {
 		assert(strideInBytes() % 4 == 0 && "invalid stride");
 		std::ofstream os(filename, std::ios::binary);
-		BmpColorHeader(w(), h()).writeHeader(os);
+		BmpColorHeader(width(), height()).writeHeader(os);
 
-		for (int r = h() - 1; r >= 0; r--) {
+		for (int r = height() - 1; r >= 0; r--) {
 			os.write(reinterpret_cast<const char*>(addr(0, r, 0)), strideInBytes());
 		}
 		assert(os.good() && "error writing file");
@@ -286,14 +286,14 @@ namespace im {
 
 	ImageVuyx ImageVuyx::readPgmFile(const std::string& filename) {
 		ImageYuv yuv = ImageYuv::readPgmFile(filename);
-		ImageVuyx vuyx(yuv.h(), yuv.w());
+		ImageVuyx vuyx(yuv.height(), yuv.width());
 		yuv.convertTo(vuyx);
 		return vuyx;
 	}
 
 	ImageVuyx ImageVuyx::readBmpFile(const std::string& filename) {
 		ImageBgr bgr = ImageBgr::readBmpFile(filename);
-		ImageVuyx vuyx(bgr.h(), bgr.w());
+		ImageVuyx vuyx(bgr.height(), bgr.width());
 		bgr.convertTo(vuyx);
 		return vuyx;
 	}
@@ -367,28 +367,28 @@ namespace im {
 
 	ImageYuv ImageYuv::readBmpFile(const std::string& filename) {
 		ImageBgr bgr = ImageBgr::readBmpFile(filename);
-		ImageYuv yuv(bgr.h(), bgr.w());
+		ImageYuv yuv(bgr.height(), bgr.width());
 		bgr.convertTo(yuv);
 		return yuv;
 	}
 
 	double ImageYuv::lumaRms() const {
 		int64_t sum = 0;
-		for (int r = 0; r < h(); r++) {
+		for (int r = 0; r < height(); r++) {
 			const unsigned char* ptr = typePtr->row(r);
-			for (int c = 0; c < w(); c++) {
+			for (int c = 0; c < width(); c++) {
 				int64_t val = ptr[c];
 				sum += val * val;
 			}
 		}
-		double s = w() * h();
+		double s = width() * height();
 		return std::sqrt(sum / s);
 	}
 
 	void ImageYuv::adjustGamma(float g) {
-		for (int r = 0; r < h(); r++) {
+		for (int r = 0; r < height(); r++) {
 			unsigned char* ptr = typePtr->row(r);
-			for (int c = 0; c < w(); c++) {
+			for (int c = 0; c < width(); c++) {
 				unsigned char& p = ptr[c];
 				float x = p / 255.0f;
 				p = (unsigned char) std::rint(std::pow(x, g) * 255.0f);
@@ -397,11 +397,11 @@ namespace im {
 	}
 
 	void ImageYuv::convertTo(Image8& dest, ThreadPoolBase& pool) const {
-		int offset = stride() * h();
+		int offset = stride() * height();
 		if (dest.imageType() == ImageType::VUYX) {
-			for (int r = 0; r < h(); r++) {
+			for (int r = 0; r < height(); r++) {
 				uchar* destPtr = dest.row(r);
-				for (int c = 0; c < w(); c++) {
+				for (int c = 0; c < width(); c++) {
 					const uchar* srcPtr = addr(0, r, c);
 					*destPtr++ = srcPtr[offset * 2];
 					*destPtr++ = srcPtr[offset];
@@ -412,9 +412,9 @@ namespace im {
 			dest.index = index;
 
 		} else if (dest.imageType() == ImageType::BGRA) {
-			for (int r = 0; r < h(); r++) {
+			for (int r = 0; r < height(); r++) {
 				uchar* destPtr = dest.row(r);
-				for (int c = 0; c < w(); c++) {
+				for (int c = 0; c < width(); c++) {
 					const uchar* srcPtr = addr(0, r, c);
 					yuv_to_rgb(srcPtr[0], srcPtr[offset], srcPtr[offset * 2], destPtr + c * 4 + 2, destPtr + c * 4 + 1, destPtr + c * 4);
 					destPtr[c * 4 + 3] = 255;
@@ -423,9 +423,9 @@ namespace im {
 			dest.index = index;
 
 		} else if (dest.imageType() == ImageType::BGR) {
-			for (int r = 0; r < h(); r++) {
+			for (int r = 0; r < height(); r++) {
 				uchar* destPtr = dest.row(r);
-				for (int c = 0; c < w(); c++) {
+				for (int c = 0; c < width(); c++) {
 					const uchar* srcPtr = addr(0, r, c);
 					yuv_to_rgb(srcPtr[0], srcPtr[offset], srcPtr[offset * 2], destPtr + c * 3 + 2, destPtr + c * 3 + 1, destPtr + c * 3);
 				}
@@ -455,7 +455,7 @@ namespace im {
 	{}
 
 	Size ImageNV12::writeText(std::string_view text, int x, int y, TextAlign alignment, int sx, int sy, const Color& fg, const Color& bg) {
-		ImageYuv image(h(), w());
+		ImageYuv image(height(), width());
 		convertTo(image);
 		Size textSize = image.writeText(text, x, y, alignment, sx, sy, fg, bg);
 		image.convertTo(*this);
@@ -473,42 +473,42 @@ namespace im {
 
 	//-----------------------------------------------------------------------
 
-	ImageBGRA::ImageBGRA(int h, int w, int stride, uchar* data) {
+	ImageBgra::ImageBgra(int h, int w, int stride, uchar* data) {
 		storePtr = std::make_shared<ImageStore<uchar>>(h, w, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 2, 1, 0, 3 }, 255, data);
 		typePtr = std::make_shared<ImageTypePacked<uchar>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<uchar>>(typePtr);
 	}
 
-	ImageBGRA::ImageBGRA(int h, int w, int stride) {
+	ImageBgra::ImageBgra(int h, int w, int stride) {
 		storePtr = std::make_shared<ImageStore<uchar>>(h, w, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 2, 1, 0, 3 }, 255);
 		typePtr = std::make_shared<ImageTypePacked<uchar>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<uchar>>(typePtr);
 	}
 
-	ImageBGRA::ImageBGRA(int h, int w) :
-		ImageBGRA(h, w, util::alignValue(w * 4, 32))
+	ImageBgra::ImageBgra(int h, int w) :
+		ImageBgra(h, w, util::alignValue(w * 4, 32))
 	{}
 
-	ImageBGRA::ImageBGRA() :
-		ImageBGRA(0, 0)
+	ImageBgra::ImageBgra() :
+		ImageBgra(0, 0)
 	{}
 
-	ImageBGRA ImageBGRA::readBmpFile(const std::string& filename) {
+	ImageBgra ImageBgra::readBmpFile(const std::string& filename) {
 		ImageBgr bgr = ImageBgr::readBmpFile(filename);
-		ImageBGRA out(bgr.h(), bgr.w());
+		ImageBgra out(bgr.height(), bgr.width());
 		bgr.convertTo(out);
 		return out;
 	}
 
-	void ImageBGRA::saveBmpColor(const std::string& filename) const {
+	void ImageBgra::saveBmpColor(const std::string& filename) const {
 		std::ofstream os(filename, std::ios::binary);
-		BmpColorHeader(w(), h()).writeHeader(os);
-		std::vector<uchar> line(util::alignValue(w() * 3, 4));
+		BmpColorHeader(width(), height()).writeHeader(os);
+		std::vector<uchar> line(util::alignValue(width() * 3, 4));
 
-		for (int r = h() - 1; r >= 0; r--) {
+		for (int r = height() - 1; r >= 0; r--) {
 			uchar* dest = line.data();
 			const uchar* src = row(r);
-			for (int c = 0; c < w(); c++) {
+			for (int c = 0; c < width(); c++) {
 				*dest++ = *src++;
 				*dest++ = *src++;
 				*dest++ = *src++;
@@ -522,59 +522,65 @@ namespace im {
 
 	//-----------------------------------------------------------------------
 
-	ImageRGBA::ImageRGBA(int h, int w, int stride, uchar* data) {
+	ImageRgba::ImageRgba(int h, int w, int stride, uchar* data) {
 		storePtr = std::make_shared<ImageStore<uchar>>(h, w, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 0, 1, 2, 3 }, 255, data);
 		typePtr = std::make_shared<ImageTypePacked<uchar>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<uchar>>(typePtr);
 	}
 
-	ImageRGBA::ImageRGBA(int h, int w, int stride) {
+	ImageRgba::ImageRgba(int h, int w, int stride) {
 		storePtr = std::make_shared<ImageStore<uchar>>(h, w, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 0, 1, 2, 3 }, 255);
 		typePtr = std::make_shared<ImageTypePacked<uchar>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<uchar>>(typePtr);
 	}
 
-	ImageRGBA::ImageRGBA(int h, int w) :
-		ImageRGBA(h, w, util::alignValue(w * 4, 32))
+	ImageRgba::ImageRgba(int h, int w) :
+		ImageRgba(h, w, util::alignValue(w * 4, 32))
 	{}
 
-	ImageRGBA::ImageRGBA() :
-		ImageRGBA(0, 0)
+	ImageRgba::ImageRgba() :
+		ImageRgba(0, 0)
 	{}
 
-	ImageRGBA ImageRGBA::readBmpFile(const std::string& filename) {
+	ImageRgba ImageRgba::readBmpFile(const std::string& filename) {
 		ImageBgr bgr = ImageBgr::readBmpFile(filename);
-		ImageRGBA out(bgr.h(), bgr.w());
+		ImageRgba out(bgr.height(), bgr.width());
 		bgr.convertTo(out);
 		return out;
 	}
 
 	//-----------------------------------------------------------------------
 
-	ImageRGBAf4::ImageRGBAf4(int h, int w, int stride, Float4* data) {
+	ImageRgbaF4::ImageRgbaF4(int h, int w, int stride, Float4* data) {
 		storePtr = std::make_shared<ImageStore<float>>(h, w, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, reinterpret_cast<float*>(data));
 		typePtr = std::make_shared<ImageTypePacked<float>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<float>>(typePtr);
 	}
 
-	ImageRGBAf4::ImageRGBAf4(int h, int w, int stride, float* data) {
+	ImageRgbaF4::ImageRgbaF4(int h, int w, int stride, float* data) {
 		storePtr = std::make_shared<ImageStore<float>>(h, w * 4, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, data);
 		typePtr = std::make_shared<ImageTypePacked<float>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<float>>(typePtr);
 	}
 
-	ImageRGBAf4::ImageRGBAf4(int h, int w, int stride) {
+	ImageRgbaF4::ImageRgbaF4(int h, int w, int stride) {
 		storePtr = std::make_shared<ImageStore<float>>(h, w, stride, 4, h * stride, YAxisDir::DOWN, std::vector<int>{ 0, 1, 2, 3 }, 1.0f);
 		typePtr = std::make_shared<ImageTypePacked<float>>(storePtr);
 		colorPtr = std::make_shared<ImageColorRgb<float>>(typePtr);
 	}
 
-	ImageRGBAf4::ImageRGBAf4(int h, int w) :
-		ImageRGBAf4(h, w, util::alignValue(w * 4, 32))
+	ImageRgbaF4::ImageRgbaF4(int h, int w) :
+		ImageRgbaF4(h, w, util::alignValue(w * 4, 16))
 	{}
 
-	ImageRGBAf4::ImageRGBAf4() :
-		ImageRGBAf4(0, 0)
+	ImageRgbaF4::ImageRgbaF4() :
+		ImageRgbaF4(0, 0)
 	{}
 
+	ImageRgbaF4 ImageRgbaF4::readBmpFile(const std::string& filename) {
+		ImageBgr bgr = ImageBgr::readBmpFile(filename);
+		ImageRgbaF4 out(bgr.height(), bgr.width());
+		bgr.convertTo(out);
+		return out;
+	}
 }

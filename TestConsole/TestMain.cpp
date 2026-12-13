@@ -48,9 +48,10 @@ int main() {
 	//avxTest();
 
 	//testZoom();
-	testVideo1(); //---------
+	//testVideo1(); //---------
 	//testLuma2();
 	//illegalInstruction();
 
 	//cudaDriverApi();
+	testOfxRender();
 }

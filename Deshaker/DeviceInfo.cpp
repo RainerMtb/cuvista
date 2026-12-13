@@ -145,8 +145,7 @@ std::ostream& operator << (std::ostream& os, const OpenClDevice& info) {
 // Cuda Info -----------------------------------
 
 CudaDevice::CudaDevice(int64_t maxPixel) :
-	DeviceInfoCudaBase(maxPixel),
-	cudaIndex { 0 }
+	DeviceInfoCudaBase(maxPixel)
 {}
 
 std::ostream& operator << (std::ostream& os, const CudaDevice& info) {
@@ -173,7 +172,9 @@ bool CudaDevice::operator < (const CudaDevice& other) const {
 }
 
 std::string CudaDevice::getNameShort() const {
-	return "Cuda";
+	std::string name = "Cuda";
+	if (cudaDeviceCount > 1) name += " #" + std::to_string(cudaIndex);
+	return name;
 }
 
 std::shared_ptr<FrameExecutor> CudaDevice::create(MainData& data, MovieFrame& frame) {
@@ -197,6 +198,7 @@ void DeviceInfoCudaCollection::probeCuda() {
 		CudaDevice cuda(p.sharedMemPerBlock / sizeof(float));
 		cuda.props = std::make_shared<cudaDeviceProp>(p);
 		cuda.cudaIndex = i;
+		cuda.cudaDeviceCount = res.props.size();
 		devices.push_back(cuda);
 	}
 

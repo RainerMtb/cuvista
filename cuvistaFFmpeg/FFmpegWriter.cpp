@@ -185,7 +185,7 @@ void FFmpegWriter::write(int bufferIndex) {
         //scale and put into av_frame
         uint8_t* src[] = { fr.plane(0), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
         int strides[] = { fr.stride(), 0, 0, 0, 0, 0, 0, 0 };
-        int sliceHeight = sws_scale(sws_scaler_ctx, src, strides, 0, fr.h(), av_frame->data, av_frame->linesize);
+        int sliceHeight = sws_scale(sws_scaler_ctx, src, strides, 0, fr.height(), av_frame->data, av_frame->linesize);
 
         //set pts into frame to later name packet
         av_frame->pts = fr.index;

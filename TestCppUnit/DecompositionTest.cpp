@@ -46,25 +46,25 @@ public:
 	Matd B[9] = {
 		Matd::fromRow(2.0, -1.0, -4.0).trans(),
 		Matd::fromRow(2.0, -1.0, -4.0).trans(),
-		Matd::fromRow({2, -1, -4}).trans(),
-		Matd::fromRow({1, 1, 1}).trans(),
+		Matd::fromRowData({2, -1, -4}).trans(),
+		Matd::fromRowData({1, 1, 1}).trans(),
 		Matd::fromRow(1.0),
 		Matd::fromRow(0.2),
 		Matd::values(50, 1, 1.0),
-		Matd::fromRow({2, -1, 4}).trans(),
-		Matd::fromRow({1, 1, 2, 2}).trans()
+		Matd::fromRowData({2, -1, 4}).trans(),
+		Matd::fromRowData({1, 1, 2, 2}).trans()
 	};
 	Matd overA[5] = {
 		Matd::fromRowData(4, 3, {12, 47, 18, 36, 4, -13, 0, 5, 28, 34, -16, 9}),
 		Matd::fromRowData(5, 3, {12, 47, 18, 36, 4, -13, 0, 5, 28, 34, -16, 9, 2.3, -17.54, 38}),
 		Matd::fromRowData(6, 3, {12, 47, 18, 36, 4, -13, 0, 5, 28, 34, -16, 9, 2.3, -17.54, 38, 235, -853, 919}),
 		Matd::fromRowData(2, 3, {1, 2, 3, 4, 5, 6}).trans(),
-		Matd::fromRow({1, 1, 1}).trans()
+		Matd::fromRowData({1, 1, 1}).trans()
 	};
 	Matd overB[5] = {
-		Matd::fromRow({2, -1, -4, 6}).trans(),
-		Matd::fromRow({2, -1, -4, 6, -3}).trans(),
-		Matd::fromRow({2, -1, -4, 6, -3, 12}).trans(),
+		Matd::fromRowData({2, -1, -4, 6}).trans(),
+		Matd::fromRowData({2, -1, -4, 6, -3}).trans(),
+		Matd::fromRowData({2, -1, -4, 6, -3, 12}).trans(),
 		Matd::fromRow(2.0, -1.0, 4.0).trans(),
 		Matd::fromRow(2.0, 2.0, 2.0).trans()
 	};

@@ -73,8 +73,8 @@ protected:
 
 public:
 	std::list<ImageVuyx> outputFramesYuv;
-	std::list<ImageRGBA> outputFramesRgba;
-	std::list<ImageBGRA> outputFramesBgra;
+	std::list<ImageRgba> outputFramesRgba;
+	std::list<ImageBgra> outputFramesBgra;
 	std::list<ImageVuyx> inputFrames;
 	std::list<std::vector<PointResult>> results;
 
@@ -93,7 +93,7 @@ public:
 class BmpImageWriter : public ImageWriter {
 
 private:
-	ImageBGRA imageBgra;
+	ImageBgra imageBgra;
 	ImageStretcher stretcher;
 	std::jthread worker;
 
@@ -204,7 +204,7 @@ class ResultImageWriter : public MainWriter {
 
 private:
 	ImageVuyx yuv;
-	ImageBGRA bgra;
+	ImageBgra bgra;
 
 public:
 	ResultImageWriter(MainData& data);
@@ -223,7 +223,7 @@ class ResultVideoWriter : public MainWriter {
 private:
 	std::ofstream file;
 	ImageNV12 nv12;
-	ImageBGRA bgra;
+	ImageBgra bgra;
 
 public:
 	ResultVideoWriter(MainData& data, MovieReader& reader);

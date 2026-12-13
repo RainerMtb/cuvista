@@ -44,7 +44,7 @@ int main() {
 		/*16*/ "-i d:/VideoTest/02small.mkv -o f:/videoOut.mp4 -device 1 -y -quiet",
 	};
 	
-	int idx = 2;
+	int idx = 0;
 	std::string argsLine = argsLines[idx];
 	std::cout << "------- TestCuvista -------" << std::endl;
 	std::cout << "------- params: " << argsLine << std::endl << std::endl;

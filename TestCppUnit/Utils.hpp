@@ -54,14 +54,16 @@ namespace Microsoft::VisualStudio::CppUnitTestFramework {
 	}
 
 	template <> static std::wstring ToString(const ImageYuv& im) {
-		return L"image w=" + std::to_wstring(im.w()) + L" h=" + std::to_wstring(im.h());
+		return L"image w=" + std::to_wstring(im.width()) + L" h=" + std::to_wstring(im.height());
 	}
 
 	template <> static std::wstring ToString(const std::vector<double>& v) {
-		return Mat<double>::fromRowData(1, v.size(), v).toWString();
+		std::vector<double> vv = v;
+		return Mat<double>::fromRowData(1, vv.size(), vv).toWString();
 	}
 
 	template <> static std::wstring ToString(const std::vector<float>& v) {
-		return Mat<float>::fromRowData(1, v.size(), v).toWString();
+		std::vector<float> vv = v;
+		return Mat<float>::fromRowData(1, vv.size(), vv).toWString();
 	}
 }

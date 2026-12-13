@@ -56,9 +56,9 @@ public:
 class ProgressGui : public ProgressDisplay {
 
 private:
-    ImageRGBA mInput;
+    ImageRgba mInput;
     QImage mInputImage;
-    ImageRGBA mOutput;
+    ImageRgba mOutput;
     QImage mOutputImage;
     std::chrono::steady_clock::time_point mTimePoint = std::chrono::steady_clock::now();
     ProgressWindow* mProgressWindow;

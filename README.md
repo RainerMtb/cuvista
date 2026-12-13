@@ -159,7 +159,7 @@ Finally run ```cuvistaCli/cuvista -info``` to check your setup
 - Windows 11
 - Ubuntu 26.04
 - Visual Studio 2026
-- Nvidia Cuda 13.5
+- Nvidia Cuda 13.5.1
 - Nvidia Video Codec SDK 13.1.15
 - FFmpeg 8.1.2
 - Qt 6.12.0

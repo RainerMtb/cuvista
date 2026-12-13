@@ -35,6 +35,8 @@ V16f::V16f(float a, float b, float c, float d) : V16f(a, b, c, d, a, b, c, d, a,
 
 V16f::V16f(Float4 f4) : a { _mm512_broadcast_f32x4(_mm_loadu_ps(&f4.f0)) } {}
 
+V16f::V16f(const Float4* data) : a { _mm512_loadu_ps(data) } {}
+
 V16f::V16f(const float* data) : a { _mm512_loadu_ps(data) } {}
 
 V16f::V16f(const float* data, __mmask16 mask) : a { _mm512_maskz_loadu_ps(mask, data) } {}
@@ -43,10 +45,26 @@ V16f::V16f(const unsigned char* data) : a { _mm512_cvtepi32_ps(_mm512_cvtepu8_ep
 
 V16f::V16f(const unsigned char* data, __mmask16 mask) : a { _mm512_cvtepi32_ps(_mm512_cvtepu8_epi32(_mm_maskz_loadu_epi8(mask, data))) } {}
 
+V16f V16f::interpBicubic(V16f p[4], float x) {
+	return p[1] + 0.5f * x * (p[2] - p[0] + x * (2.0f * p[0] - 5.0f * p[1] + 4.0f * p[2] - p[3] + x * (3.0f * (p[1] - p[2]) + p[3] - p[0])));
+}
+
 V16f V16f::operator + (V16f other) const { return _mm512_add_ps(a, other.a); }
+V16f operator + (V16f v, float f) { return _mm512_add_ps(v.a, _mm512_set1_ps(f)); }
+V16f operator + (float f, V16f v) { return _mm512_add_ps(v.a, _mm512_set1_ps(f)); }
+
 V16f V16f::operator - (V16f other) const { return _mm512_sub_ps(a, other.a); }
+V16f operator - (V16f v, float f) { return _mm512_sub_ps(v.a, _mm512_set1_ps(f)); }
+V16f operator - (float f, V16f v) { return _mm512_sub_ps(_mm512_set1_ps(f), v.a); }
+
 V16f V16f::operator * (V16f other) const { return _mm512_mul_ps(a, other.a); }
+V16f operator * (V16f v, float f) { return _mm512_mul_ps(v.a, _mm512_set1_ps(f)); }
+V16f operator * (float f, V16f v) { return _mm512_mul_ps(v.a, _mm512_set1_ps(f)); }
+
 V16f V16f::operator / (V16f other) const { return _mm512_div_ps(a, other.a); }
+V16f operator / (V16f v, float f) { return _mm512_div_ps(v.a, _mm512_set1_ps(f)); }
+V16f operator / (float f, V16f v) { return _mm512_div_ps(_mm512_set1_ps(f), v.a); }
+
 V16f V16f::operator += (V16f other) { a = _mm512_add_ps(a, other.a); return *this; }
 V16f V16f::operator -= (V16f other) { a = _mm512_sub_ps(a, other.a); return *this; }
 V16f V16f::operator *= (V16f other) { a = _mm512_mul_ps(a, other.a); return *this; }
@@ -91,6 +109,14 @@ void V16f::storeu(float* dest) const {
 }
 
 void V16f::storeu(float* dest, __mmask16 mask) const {
+	_mm512_mask_storeu_ps(dest, mask, a);
+}
+
+void V16f::storeu(Float4* dest) const {
+	_mm512_storeu_ps(dest, a);
+}
+
+void V16f::storeu(Float4* dest, __mmask16 mask) const {
 	_mm512_mask_storeu_ps(dest, mask, a);
 }
 

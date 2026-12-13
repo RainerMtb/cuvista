@@ -72,9 +72,8 @@ public:
 	void getOutput(int64_t frameIndex, Image8& image) const override {}
 	bool getOutput(int64_t frameIndex, Image8& image, int nv12stride, unsigned char* cudaNv12ptr) const override { return true; }
 	void getInput(int64_t frameIndex, Image8& image) const override {}
-
-	void cudaGetTransformedOutput(float* data, size_t h, size_t w) const {}
-	void cudaGetPyramid(int64_t frameIndex, float* data) const {}
+	Matf getPyramid(int64_t frameIndex) const override { return Matf(); }
+	Matf getTransformedOutput() const override { return Matf(); }
 };
 
 inline CudaProbeResult cudaProbeRuntime() { return { 0, 0 }; }

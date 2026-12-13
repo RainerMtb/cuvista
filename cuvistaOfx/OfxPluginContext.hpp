@@ -20,6 +20,7 @@
 
 #include "ofxGuiInterface.hpp"
 #include "ofxUtil.hpp"
+#include "ofxMain.hpp"
 #include "Trajectory.hpp"
 
 namespace ofx {
@@ -42,6 +43,9 @@ namespace ofx {
 	private:
 		std::string contextInfo(OfxImageEffectHandle effect);
 
+		void renderFunc(OfxImageEffectHandle effect, OfxPropertySetHandle inArgs, OfxPropertySetHandle outArgs, RenderDevice renderDevice,
+			void* srcPtr, void* destPtr, double time, double zoom, int h, int w, int rowBytes, double renderScale[2], int isDirty, int isPreview);
+
 	public:
 		int64_t mTimelineStart = -1;
 		int64_t mTimelineEnd = -1;
@@ -59,6 +63,7 @@ namespace ofx {
 		OfxParamHandle mParamZoom = nullptr;
 		OfxParamHandle mParamFlag = nullptr;
 		OfxParamHandle mParamDirtyFlag = nullptr;
+		OfxParamHandle mCheatCode = nullptr;
 		bool mCancelRequest = false;
 
 		const OfxImageFloat& getBanner(int h, int w);

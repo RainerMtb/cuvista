@@ -33,13 +33,13 @@ namespace avx {
 		double dx8[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7 };
 	};
 
-	inline Iotas iotas;
+	inline constexpr Iotas iotas;
 
-	constexpr unsigned char mask8(int a, int b, int c, int d) {
+	inline constexpr unsigned char mask8(int a, int b, int c, int d) {
 		return a & 3 | (b & 3) << 2 | (c & 3) << 4 | (d & 3) << 6;
 	}
 
-	constexpr unsigned char mask8(int m0, int m1, int m2, int m3, int m4, int m5, int m6, int m7) {
+	inline constexpr unsigned char mask8(int m0, int m1, int m2, int m3, int m4, int m5, int m6, int m7) {
 		return m0 & 1 | (m1 & 1) << 1 | (m2 & 1) << 2 | (m3 & 1) << 3 | (m4 & 1) << 4 | (m5 & 1) << 5 | (m6 & 1) << 6 | (m7 & 1) << 7;
 	}
 }

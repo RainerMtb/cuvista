@@ -15,7 +15,7 @@ namespace im {
 
 		void plot(int x, int y, double a, const LocalColor<T>& localColor) {
 			double alpha = a * localColor.alpha;
-			if (x >= 0 && x < w() && y >= 0 && y < h()) {
+			if (x >= 0 && x < width() && y >= 0 && y < height()) {
 				for (int i = 0; i < planes() && i < localColor.colorData.size(); i++) {
 					int z = storePtr->colorIndex[i];
 					T& val = at(z, y, x);
@@ -60,12 +60,11 @@ namespace im {
 		virtual T* data()                                        { return storePtr->data(); }
 		virtual const T* data()                            const { return storePtr->data(); }
 
-		virtual int h()                           const override { return storePtr->h; }
+		virtual int rows()                                 const { return typePtr->rows(); }
+		virtual int cols()                                 const { return typePtr->cols(); }
 		virtual int height()                      const override { return storePtr->h; }
-		virtual int rows()                        const override { return typePtr->rows(); }
-		virtual int w()                           const override { return storePtr->w; }
 		virtual int width()                       const override { return storePtr->w; }
-		virtual int cols()                        const override { return typePtr->cols(); }
+		virtual int widthInBytes()                const override { return storePtr->w * sizeof(T); }
 		virtual int planes()                      const override { return typePtr->planes(); }
 		virtual int stride()                      const override { return storePtr->stride; }
 		virtual int strideInBytes()               const override { return storePtr->stride * sizeof(T); }
@@ -89,13 +88,13 @@ namespace im {
 
 		virtual void savePgm(const std::string& filename) const override {
 			std::ofstream os(filename, std::ios::binary);
-			PgmHeader(w(), h()).writeHeader(os);
-			std::vector<char> data(w());
+			PgmHeader(width(), height()).writeHeader(os);
+			std::vector<char> data(width());
 			float scale = 255.0f / storePtr->maxValue;
 
 			for (int z = 0; z < planes(); z++) {
-				for (int r = 0; r < h(); r++) {
-					for (int c = 0; c < w(); c++) data[c] = (uchar) std::round(at(z, r, c) * scale);
+				for (int r = 0; r < height(); r++) {
+					for (int c = 0; c < width(); c++) data[c] = (uchar) std::round(at(z, r, c) * scale);
 					os.write(data.data(), data.size());
 				}
 			}
@@ -138,7 +137,7 @@ namespace im {
 			//fill background area
 			for (int ix = x0; ix < x0 + sx + wt; ix++) {
 				for (int iy = y0; iy < y0 + ht; iy++) {
-					if (iy < h() && ix < w()) {
+					if (iy < height() && ix < width()) {
 						plot(ix, iy, 1.0, bg);
 					}
 				}
@@ -159,7 +158,7 @@ namespace im {
 								for (int scaleX = 0; scaleX < sx; scaleX++) {
 									int xx = ix + scaleX;
 									int yy = iy + scaleY;
-									if (yy < h() && xx < w()) {
+									if (yy < height() && xx < width()) {
 										plot(xx, yy, 1.0, fg);
 									}
 								}
@@ -180,7 +179,7 @@ namespace im {
 
 		//write text into image
 		virtual Size writeText(std::string_view text, int x, int y, TextAlign alignment = TextAlign::BOTTOM_LEFT) {
-			int scale = std::min(w(), h()) / 600 + 1;
+			int scale = std::min(width(), height()) / 600 + 1;
 			return writeText(text, x, y, alignment, scale, scale, Color::WHITE, Color::BLACK_SEMI);
 		}
 
@@ -343,7 +342,7 @@ namespace im {
 			for (auto& [idx, a] : alpha) {
 				int iy = idx / stride();
 				int ix = idx % stride();
-				if (ix >= 0 && ix < w() && iy >= 0 && iy < h()) {
+				if (ix >= 0 && ix < width() && iy >= 0 && iy < height()) {
 					plot(ix, iy, a * ds * ds, col);
 				}
 			}
@@ -354,7 +353,8 @@ namespace im {
 		}
 
 		virtual void copyTo(ImageBase<T>& dest) const {
-			assert(this->imageType() == dest.imageType() && w() <= dest.w() && h() <= dest.h() && "invalid parameters for copy");
+			assert(this->imageType() == dest.imageType() && width() <= dest.width() && height() <= dest.height() && "invalid parameters for copy");
+
 			for (size_t r = 0; r < typePtr->rows(); r++) {
 				typePtr->copyRow(r, dest.typePtr);
 			}
@@ -362,7 +362,9 @@ namespace im {
 		}
 
 		virtual void copyTo(int y, int x, int h, int w, ImageBase<T>& dest, int destY, int destX) const {
-			assert(this->colorBase() == dest.colorBase() && x + w <= this->w() && destY + h <= dest.h() && y + h <= this->h() && destX + w <= dest.w() && "invalid parameters for copy");
+			assert(this->colorBase() == dest.colorBase() && x + w <= this->width() && destY + h <= dest.height() && 
+				y + h <= this->height() && destX + w <= dest.width() && "invalid parameters for copy");
+
 			for (int r = 0; r < h; r++) {
 				ImagePixel<T> srcPix = pixelAt(y + r, x);
 				ImagePixel<T> destPix = dest.pixelAt(destY + r, destX);
@@ -377,14 +379,15 @@ namespace im {
 		}
 
 		virtual void copyTo(ImageBase<T>& dest, int destY, int destX) const {
-			copyTo(0, 0, h(), w(), dest, destY, destX);
+			copyTo(0, 0, height(), width(), dest, destY, destX);
 		}
 
 		virtual void copyTo(int y, int x, int h, int w, ImageBase<T>& dest, int destY, int destX, T alpha, ThreadPoolBase& pool = defaultPool) const {
-			assert(this->colorBase() == dest.colorBase() && destX + this->w() <= dest.w() && destY + this->h() <= dest.h() && "invalid parameters for copy");
+			assert(this->colorBase() == dest.colorBase() && destX + this->width() <= dest.width() && destY + this->height() <= dest.height() && "invalid parameters for copy");
+
 			T mv = storePtr->maxValue;
 			auto fcn = [&] (size_t r) {
-				for (size_t c = 0; c < this->w(); c++) {
+				for (size_t c = 0; c < this->width(); c++) {
 					float a = planes() < 4 ? mv : at(storePtr->colorIndex[3], r, c);
 					float srcAlpha = a * alpha / mv;
 					float destAlpha = mv - srcAlpha;
@@ -396,11 +399,11 @@ namespace im {
 					}
 				}
 			};
-			pool.addAndWait(fcn, 0, this->h());
+			pool.addAndWait(fcn, 0, this->height());
 		}
 
 		virtual void copyTo(ImageBase<T>& dest, int destY, int destX, T alpha, ThreadPoolBase& pool = defaultPool) const {
-			copyTo(0, 0, h(), w(), dest, destY, destX, alpha, pool);
+			copyTo(0, 0, height(), width(), dest, destY, destX, alpha, pool);
 		}
 
 
@@ -408,7 +411,8 @@ namespace im {
 
 		//convert to different image type
 		template <class R> void convertTo(ImageBase<R>& dest, ThreadPoolBase& pool = defaultPool) const {
-			assert(w() <= dest.w() && h() <= dest.h() && "invalid conversion");
+			assert(width() <= dest.width() && height() <= dest.height() && "invalid conversion");
+
 			if (this->imageType() == dest.imageType()) {
 				colorPtr->convertValuesTo(dest.colorPtr, pool);
 
@@ -430,7 +434,7 @@ namespace im {
 
 		//sample clamped to image bounds
 		virtual T sample(size_t plane, float x, float y) const {
-			float cx = std::clamp(x, 0.0f, w() - 1.0f), cy = std::clamp(y, 0.0f, h() - 1.0f);
+			float cx = std::clamp(x, 0.0f, width() - 1.0f), cy = std::clamp(y, 0.0f, height() - 1.0f);
 			float flx = std::floor(cx), fly = std::floor(cy);
 			float dx = cx - flx, dy = cy - fly;
 			size_t ix = size_t(flx), iy = size_t(fly);
@@ -447,10 +451,10 @@ namespace im {
 		//compute sum of squared deltas
 		double compareTo(const ImageBase<T>& other) const {
 			double result = 0.0;
-			if (this->imageType() == other.imageType() && w() == other.w() && h() == other.h()) {
+			if (this->imageType() == other.imageType() && width() == other.width() && height() == other.height()) {
 				for (int z = 0; z < planes(); z++) {
-					for (int r = 0; r < h(); r++) {
-						for (int c = 0; c < w(); c++) {
+					for (int r = 0; r < height(); r++) {
+						for (int c = 0; c < width(); c++) {
 							result += sqr(at(z, r, c) - other.at(z, r, c));
 						}
 					}

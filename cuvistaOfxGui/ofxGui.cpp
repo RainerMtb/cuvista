@@ -156,7 +156,7 @@ void OfxGuiQt::openProgress() {
 
 void OfxGuiQt::updateProgress(double progress, const Image8& image) {
 	sigUpdateProgress((int) (progress * 1000.0));
-	inputImage = QImage(image.data(), image.w(), image.h(), image.strideInBytes(), QImage::Format_RGBX8888);
+	inputImage = QImage(image.data(), image.width(), image.height(), image.strideInBytes(), QImage::Format_RGBX8888);
 	sigUpdateImage(inputImage);
 }
 

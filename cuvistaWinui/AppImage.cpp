@@ -29,11 +29,11 @@ ImageXamlBGRA::ImageXamlBGRA() :
 {}
 
 ImageXamlBGRA::ImageXamlBGRA(winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap, int h, int w, unsigned char* data) :
-    ImageBGRA(h, w, w * 4, data),
+    ImageBgra(h, w, w * 4, data),
     bitmap { bitmap }
 {}
 
-//create WriteableBitmap, create ImageBGRA from that bitmap, set Xaml Image Source to that bitmap
+//create WriteableBitmap, create ImageBgra from that bitmap, set Xaml Image Source to that bitmap
 ImageXamlBGRA ImageXamlBGRA::create(winrt::Microsoft::UI::Xaml::Controls::IImage xamlImage, int h, int w) {
     winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap(w, h);
     xamlImage.Source(bitmap);
@@ -45,7 +45,7 @@ using namespace winrt::Windows::Graphics::Imaging;
 using namespace winrt::Windows::Storage::Streams;
 
 winrt::fire_and_forget ImageXamlBGRA::loadImageScaledToFit(winrt::hstring file) {
-    int s = std::min(w(), h());
+    int s = std::min(width(), height());
 
     //load image scaled
     winrt::Windows::Foundation::Uri uri(file);
@@ -67,11 +67,11 @@ winrt::fire_and_forget ImageXamlBGRA::loadImageScaledToFit(winrt::hstring file) 
     std::fill(data(), data() + sizeInBytes(), 0);
 
     //copy pixel data to WriteableBitmap
-    int pixelOffset = (h() - s) * w() / 2 + (w() - s) / 2;
+    int pixelOffset = (height() - s) * width() / 2 + (width() - s) / 2;
     unsigned char* dest = data() + pixelOffset * 4;
     for (int i = 0; i < s; i++) {
         std::copy_n(src, 4 * s, dest);
-        dest += 4 * w();
+        dest += 4 * width();
         src += 4 * s;
     }
 

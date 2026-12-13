@@ -29,7 +29,7 @@ struct Result {
 	std::vector<PointResult> results;
 	std::string name;
 	ImageVuyx image;
-	ImageRGBA input;
+	ImageRgba input;
 	std::string error;
 };
 
@@ -62,7 +62,7 @@ template <class T> Result runPyramid(MainData& data, int deviceIndex) {
 		executor->computeStart(reader->frameIndex, frame.mResultPoints);
 		executor->computeTerminate(reader->frameIndex, frame.mResultPoints);
 
-		ImageRGBA im(data.h, data.w);
+		ImageRgba im(data.h, data.w);
 		executor->getInput(0, im);
 
 		AffineTransform trf;

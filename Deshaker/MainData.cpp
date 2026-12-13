@@ -601,8 +601,10 @@ std::ostream& MainData::showDeviceInfo(std::ostream& os) const {
 	if (deviceInfoCuda.devices.size() > 0) {
 		os << "Cuda Runtime:  " << deviceInfoCuda.runtimeToString() << std::endl;
 		os << "Cuda Driver:   " << deviceInfoCuda.driverToString() << std::endl;
-		os << "Nvenc Api:     " << deviceInfoCuda.nvencApiToString() << std::endl;
-		os << "Nvenc Driver:  " << deviceInfoCuda.nvencDriverToString() << std::endl;
+		if (deviceInfoCuda.nvencVersionApi > 0 && deviceInfoCuda.nvencVersionDriver > 0) {
+			os << "Nvenc Api:     " << deviceInfoCuda.nvencApiToString() << std::endl;
+			os << "Nvenc Driver:  " << deviceInfoCuda.nvencDriverToString() << std::endl;
+		}
 	}
 	os << std::endl;
 

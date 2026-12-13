@@ -47,7 +47,7 @@ public:
 	Matf getPyramid(int64_t frameIndex) const override;
 	void getInput(int64_t frameIndex, Image8& image) const override;
 
-	static void transform(AffineDataFloat trf, const Matf4& src, Matf4& dest, ThreadPoolBase& pool, bool isPreview = false, std::function<bool()> isAbort = [] { return false; });
+	static void transform(AffineDataFloat trf, const Matf4& src, Matf4& dest, ThreadPoolBase& pool, bool isPreview, std::function<bool()> isAbort = [] { return false; });
 
 private:
 	std::vector<float> filterKernelY = { 0.0625f, 0.25f, 0.375f, 0.25f, 0.0625f };

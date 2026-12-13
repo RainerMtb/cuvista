@@ -23,6 +23,7 @@
 #include <vector>
 #include <span>
 #include "AffineSolverDirect.hpp"
+#include "BaseData.hpp"
 
 
 //wrapper for __m256 (256 bits - 8 floats)
@@ -144,10 +145,24 @@ public:
 	V4f(const float* data);
 	V4f(const unsigned char* data);
 
+	static V4f interpBicubic(V4f p[4], float x);
+
 	V4f operator + (V4f other) const;
+	friend V4f operator + (V4f v, float f);
+	friend V4f operator + (float f, V4f v);
+
 	V4f operator - (V4f other) const;
+	friend V4f operator - (V4f v, float f);
+	friend V4f operator - (float f, V4f v);
+
 	V4f operator * (V4f other) const;
+	friend V4f operator * (V4f v, float f);
+	friend V4f operator * (float f, V4f v);
+
 	V4f operator / (V4f other) const;
+	friend V4f operator / (V4f v, float f);
+	friend V4f operator / (float f, V4f v);
+
 	V4f operator += (V4f other);
 	V4f operator -= (V4f other);
 	V4f operator *= (V4f other);
@@ -176,6 +191,8 @@ public:
 	V4f clamp(V4f lo, V4f hi) const;
 
 	void storeu(float* dest) const;
+
+	void storeu(Float4* dest) const;
 
 	std::vector<float> vector() const;
 

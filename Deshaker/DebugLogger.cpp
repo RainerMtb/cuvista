@@ -29,7 +29,7 @@ using namespace util;
 std::mutex mutex;
 
 void DebugLoggerConsole::log(const std::string& msg) {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	std::cout << time() << msg << std::endl;
 }
 
@@ -38,7 +38,7 @@ std::string DebugLoggerConsole::str() { return ""; }
 DebugLoggerType DebugLoggerConsole::type() { return DebugLoggerType::CONSOLE; }
 
 void DebugLoggerString::log(const std::string& msg) {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	ss << time() << msg << std::endl;
 }
 
@@ -101,7 +101,7 @@ SOCKET sock = INVALID_SOCKET;
 
 //open tcp logger
 DebugLoggerTcp::DebugLoggerTcp(const std::string& ip, int port) {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	WSADATA wsaData = {};
 	int retval = WSAStartup(MAKEWORD(2, 2), &wsaData);
 	if (retval < 0) return;
@@ -116,7 +116,7 @@ DebugLoggerTcp::DebugLoggerTcp(const std::string& ip, int port) {
 
 //send debug messages over tcp on windows
 void DebugLoggerTcp::log(const std::string& msg) {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	if (mIsConnected == 0) {
 		std::string str = time() + msg + "\n";
 		int result = send(sock, str.c_str(), str.size(), 0);
@@ -132,7 +132,7 @@ DebugLoggerType DebugLoggerTcp::type() {
 }
 
 DebugLoggerTcp::~DebugLoggerTcp() {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	closesocket(sock);
 	WSACleanup();
 }
@@ -148,7 +148,7 @@ extern "C" {
 int sock = -1;
 
 DebugLoggerTcp::DebugLoggerTcp(const std::string& ip, int port) {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	sock = socket(AF_INET, SOCK_STREAM, 0);
 	sockaddr_in servAddr = {};
 	servAddr.sin_family = AF_INET;
@@ -158,7 +158,7 @@ DebugLoggerTcp::DebugLoggerTcp(const std::string& ip, int port) {
 }
 
 void DebugLoggerTcp::log(const std::string& msg) {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	if (mIsConnected == 0) {
 		std::string str = time() + msg + "\n";
 		int result = send(sock, str.c_str(), str.size(), 0);
@@ -174,7 +174,7 @@ DebugLoggerType DebugLoggerTcp::type() {
 }
 
 DebugLoggerTcp::~DebugLoggerTcp() {
-	std::lock_guard<std::mutex> lock(mutex);
+	std::lock_guard lock(mutex);
 	shutdown(sock, SHUT_RDWR);
 }
 

@@ -78,6 +78,7 @@ class DeviceInfoOpenCl {
 public:
 	std::vector<OpenClDevice> devices;
 	std::string driverWarning = "";
+
 	void probeOpenCl();
 };
 
@@ -100,7 +101,6 @@ public:
 //Cuda
 struct CudaDevice : public DeviceInfoCudaBase {
 	std::vector<OutputOption> encoders;
-	int cudaIndex;
 
 	CudaDevice(int64_t maxPixel);
 

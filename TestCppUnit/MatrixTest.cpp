@@ -81,8 +81,8 @@ public:
 	}
 
 	TEST_METHOD(compare) {
-		Matd a = Matd::fromRow({ 1.5 });
-		Matd b = Matd::fromRow({ 2.5 });
+		Matd a = Matd::fromRowData({ 1.5 });
+		Matd b = Matd::fromRowData({ 2.5 });
 		Assert::IsTrue(a < b);
 		Assert::IsFalse(b < a);
 
@@ -107,21 +107,21 @@ public:
 				Matd::fromRowData(3, 3, {12, 47, 18, 36, 4, -13, 0, 5, 28}),
 				Matd::eye(3),
 				Matd::eye(1),
-				Matd::fromRow({0.5}),
+				Matd::fromRowData({0.5}),
 				Matd::eye(50),
 				Matd::fromRowData(3, 3, {2, -2, 7, 14, 9, -3, 7, -5, 8}),
 				Matd::hilb(4)
 		};
 		Matd B[] = {
-				Matd::fromRow({2, -1, -4}).trans(),
-				Matd::fromRow({2, -1, -4}).trans(),
-				Matd::fromRow({2, -1, -4}).trans(),
-				Matd::fromRow({1, 1, 1}).trans(),
-				Matd::fromRow({1}).trans(),
-				Matd::fromRow({0.2}).trans(),
+				Matd::fromRowData({2, -1, -4}).trans(),
+				Matd::fromRowData({2, -1, -4}).trans(),
+				Matd::fromRowData({2, -1, -4}).trans(),
+				Matd::fromRowData({1, 1, 1}).trans(),
+				Matd::fromRowData({1}).trans(),
+				Matd::fromRowData({0.2}).trans(),
 				Matd::values(50, 1, 1.0),
-				Matd::fromRow({2, -1, 4}).trans(),
-				Matd::fromRow({1, 1, 2, 2}).trans()
+				Matd::fromRowData({2, -1, 4}).trans(),
+				Matd::fromRowData({1, 1, 2, 2}).trans()
 		};
 
 		for (int i = 0; i < 9; i++) {
@@ -174,7 +174,7 @@ public:
 		sms.setValues([] (size_t r, size_t c) {return r * 2.0 + c * 4.0 + 2.0; });
 
 		StridedMat<double> sub2 = StridedMat<double>::from(sms, 1, 0, 2, 1);
-		sub2.set(1, 0, 100);
+		sub2.at(1, 0) = 100;
 		Assert::AreEqual(4.0, a.at(2, 2));
 		Assert::AreEqual(100.0, a.at(3, 2));
 		Assert::AreEqual(4.0, sub2[0][0]);
@@ -213,7 +213,7 @@ public:
 	}
 
 	TEST_METHOD(iterate) {
-		Matd m = Matd::fromRow({ 1, 2, 3, 4 });
+		Matd m = Matd::fromRowData({ 1, 2, 3, 4 });
 		auto iter = m.cbegin();
 		Assert::AreEqual(1.0, *iter);
 		iter++;

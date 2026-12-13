@@ -155,7 +155,7 @@ Mat<double> Affine2D::toMat() const {
 }
 
 Mat<double> Affine2D::toParamsMat() const {
-	return Mat<double>::fromRow({ at(0, 0), at(0, 1), at(0, 2), at(1, 0), at(1, 1), at(1, 2) });
+	return Mat<double>::fromRowData({ at(0, 0), at(0, 1), at(0, 2), at(1, 0), at(1, 1), at(1, 2) });
 }
 
 Affine2D::operator AffineDataFloat() const {

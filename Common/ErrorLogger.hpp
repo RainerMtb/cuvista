@@ -76,7 +76,7 @@ public:
 
 	std::string getErrorMessage();
 
-	void printErrors(std::ostream& os, bool showVerbose);
+	void printErrors(std::ostream& os = std::cout, bool showVerbose = true);
 
 	void clear();
 };

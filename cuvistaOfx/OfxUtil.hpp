@@ -67,6 +67,7 @@ namespace ofx {
 
 		OfxImageMemoryHandle mHandle = nullptr;
 		void* mPtr = nullptr;
+		size_t siz;
 
 		OfxMemory();
 		OfxMemory(size_t bytes);
@@ -79,6 +80,7 @@ namespace ofx {
 	class OfxImageFloat : public OfxMemory, public im::ImageBase<float> {
 
 	public:
+		OfxImageFloat(int h, int w, int strideInBytes, void* data, im::YAxisDir yDir = im::YAxisDir::UP);
 		OfxImageFloat(int h, int w, int stride, float* data, im::YAxisDir yDir = im::YAxisDir::UP);
 		OfxImageFloat(int h, int w, int stride, im::YAxisDir yDir = im::YAxisDir::UP);
 		OfxImageFloat(int h, int w, im::YAxisDir yDir = im::YAxisDir::UP);

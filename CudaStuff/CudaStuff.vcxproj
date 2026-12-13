@@ -23,7 +23,7 @@
     <ClInclude Include="cuDecompose.cuh" />
     <ClInclude Include="cuDeshaker.cuh" />
     <ClInclude Include="cuKernels.cuh" />
-    <ClInclude Include="cuOFxRender.cuh" />
+    <ClInclude Include="cuOfxRender.cuh" />
     <ClInclude Include="cuTest.cuh" />
     <ClInclude Include="cuUtil.cuh" />
   </ItemGroup>

@@ -34,10 +34,13 @@ namespace ofx {
 
 	OfxMemory::OfxMemory() :
 		mHandle { nullptr },
-		mPtr { nullptr }
+		mPtr { nullptr },
+		siz { 0 }
 	{}
 
-	OfxMemory::OfxMemory(size_t bytes) {
+	OfxMemory::OfxMemory(size_t bytes) :
+		siz { bytes }
+	{
 		handleStatus(main.imageEffectSuite->imageMemoryAlloc(nullptr, bytes, &mHandle));
 		handleStatus(main.imageEffectSuite->imageMemoryLock(mHandle, &mPtr));
 	}
@@ -58,16 +61,20 @@ namespace ofx {
 		colorPtr = std::make_shared<im::ImageColorRgb<float>>(typePtr);
 	}
 
+	OfxImageFloat::OfxImageFloat(int h, int w, int strideInBytes, void* data, im::YAxisDir yDir) :
+		OfxImageFloat(h, w, strideInBytes / sizeof(float), static_cast<float*>(data), yDir)
+	{}
+
 	OfxImageFloat::OfxImageFloat(int h, int w, int stride, im::YAxisDir yDir) :
 		OfxMemory(h * stride * sizeof(float))
 	{
-		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, (int) (h * stride * sizeof(float)), yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, static_cast<float*>(mPtr));
+		storePtr = std::make_shared<im::ImageStore<float>>(h, w, stride, 4, (int) (OfxMemory::siz), yDir, std::vector<int>{ 0, 1, 2, 3 }, 1.0f, static_cast<float*>(mPtr));
 		typePtr = std::make_shared<im::ImageTypePacked<float>>(storePtr);
 		colorPtr = std::make_shared<im::ImageColorRgb<float>>(typePtr);
 	}
 
 	OfxImageFloat::OfxImageFloat(int h, int w, im::YAxisDir yDir) :
-		OfxImageFloat(h, w, w * 4, yDir)
+		OfxImageFloat(h, w, util::alignValue(w * 4, 16), yDir)
 	{}
 
 	OfxImageFloat::OfxImageFloat() :
@@ -76,13 +83,13 @@ namespace ofx {
 
 	void OfxImageFloat::saveBmpColor(const std::string& filename) const {
 		std::ofstream os(filename, std::ios::binary);
-		im::BmpColorHeader(w(), h()).writeHeader(os);
-		std::vector<unsigned char> imageRow(util::alignValue(w() * 3, 4));
+		im::BmpColorHeader(width(), height()).writeHeader(os);
+		std::vector<unsigned char> imageRow(util::alignValue(width() * 3, 4));
 
-		for (int r = 0; r < h(); r++) {
+		for (int r = 0; r < height(); r++) {
 			const float* src = data() + r * stride();
 			unsigned char* dest = imageRow.data();
-			for (int c = 0; c < w(); c++) {
+			for (int c = 0; c < width(); c++) {
 				*dest++ = (unsigned char) std::clamp(src[2] * 255.0f, 0.0f, 255.0f);
 				*dest++ = (unsigned char) std::clamp(src[1] * 255.0f, 0.0f, 255.0f);
 				*dest++ = (unsigned char) std::clamp(src[0] * 255.0f, 0.0f, 255.0f);
@@ -97,7 +104,8 @@ namespace ofx {
 			ImageBase<float>::copyTo(y, x, h, w, dest, destY, destX, alpha, pool);
 		}
 
-		assert(x + w <= this->w() && destY + h <= dest.h() && y + h <= this->h() && destX + w <= dest.w() && "invalid parameters for copy");
+		assert(x + w <= this->width() && destY + h <= dest.height() && y + h <= this->height() && destX + w <= dest.width() && "invalid parameters for copy");
+
 		for (int r = 0; r < h; r++) {
 			const float* srcPtr = row(y + r) + x * 4;
 			float* destPtr = dest.row(destY + r) + destX * 4;
@@ -117,7 +125,8 @@ namespace ofx {
 			ImageBase<float>::copyTo(y, x, h, w, dest, destY, destX);
 		}
 
-		assert(x + w <= this->w() && destY + h <= dest.h() && y + h <= this->h() && destX + w <= dest.w() && "invalid parameters for copy");
+		assert(x + w <= this->width() && destY + h <= dest.height() && y + h <= this->height() && destX + w <= dest.width() && "invalid parameters for copy");
+
 		for (int r = 0; r < h; r++) {
 			const float* srcPtr = row(y + r) + x * 4;
 			float* destPtr = dest.row(destY + r) + destX * 4;
@@ -126,11 +135,11 @@ namespace ofx {
 	}
 
 	void  OfxImageFloat::copyTo(ImageBase<float>& dest, int destY, int destX) const {
-		copyTo(0, 0, h(), w(), dest, destY, destX);
+		copyTo(0, 0, height(), width(), dest, destY, destX);
 	}
 
 	void OfxImageFloat::copyTo(ImageBase<float>& dest) const {
-		copyTo(0, 0, h(), w(), dest, 0, 0);
+		copyTo(0, 0, height(), width(), dest, 0, 0);
 	}
 
 
@@ -150,13 +159,13 @@ namespace ofx {
 
 	void OfxImageByte::saveBmpColor(const std::string& filename) const {
 		std::ofstream os(filename, std::ios::binary);
-		im::BmpColorHeader(w(), h()).writeHeader(os);
-		std::vector<uint8_t> imageRow(util::alignValue(w() * 3, 4));
+		im::BmpColorHeader(width(), height()).writeHeader(os);
+		std::vector<uint8_t> imageRow(util::alignValue(width() * 3, 4));
 
-		for (int r = 0; r < h(); r++) {
+		for (int r = 0; r < height(); r++) {
 			const uint8_t* src = data() + r * stride();
 			uint8_t* dest = imageRow.data();
-			for (int c = 0; c < w(); c++) {
+			for (int c = 0; c < width(); c++) {
 				*dest++ = src[2];
 				*dest++ = src[1];
 				*dest++ = src[0];
@@ -207,30 +216,30 @@ namespace ofx {
 		ImageBgr bannerImage(elemH, elemW);
 		bannerImage.setColor(Color::rgb(r, g, b));
 
-		for (int r = 0; r < bannerImage.h(); r++) {
+		for (int r = 0; r < bannerImage.height(); r++) {
 			uchar* ptr = bannerImage.row(r);
-			for (int c = 0; c < bannerImage.w(); c++) {
+			for (int c = 0; c < bannerImage.width(); c++) {
 				int flag = (c + r) / stripeSize;
 				if (flag & 1) std::fill_n(ptr, 3, 0);
 				ptr += 3;
 			}
 		}
 
-		int y = (bannerImage.h() - bannerText.h()) / 2;
-		int x = (bannerImage.w() - bannerText.w()) / 2;
+		int y = (bannerImage.height() - bannerText.height()) / 2;
+		int x = (bannerImage.width() - bannerText.width()) / 2;
 		bannerText.copyTo(bannerImage, y, x);
 
 		OfxImageFloat element(elemH, elemW);
 		bannerImage.convertTo(element);
 
 		//scale to first instance
-		int instanceHeight = h();
+		int instanceHeight = height();
 		int instanceWidth = 2600 * instanceHeight / 340;
 		for (int r = 0; r < instanceHeight; r++) {
-			float y = 1.0f * r / instanceHeight * element.h();
+			float y = 1.0f * r / instanceHeight * element.height();
 			float* ptr = row(r);
 			for (int c = 0; c < instanceWidth; c++) {
-				float x = 1.0f * c / instanceWidth * element.w();
+				float x = 1.0f * c / instanceWidth * element.width();
 				*ptr++ = element.sample(0, x, y);
 				*ptr++ = element.sample(1, x, y);
 				*ptr++ = element.sample(2, x, y);
@@ -239,7 +248,7 @@ namespace ofx {
 		}
 
 		//copy instances
-		int n = w() / instanceWidth;
+		int n = width() / instanceWidth;
 		for (int r = 0; r < instanceHeight; r++) {
 			float* src = row(r);
 			for (int i = 1; i < n; i++) {

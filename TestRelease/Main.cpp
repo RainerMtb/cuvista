@@ -200,7 +200,7 @@ static void testCrcMode0() {
 			//check rgba
 			uint64_t crcExpectedRgba = 0x274cb3de1a96d3aa; //-----------
 			util::CRC64 crcrgba;
-			for (const ImageRGBA& image : externalWriter->outputFramesRgba) image.crc(crcrgba);
+			for (const ImageRgba& image : externalWriter->outputFramesRgba) image.crc(crcrgba);
 
 			bool match = crcExpectedRgba == crcrgba;
 			std::cout << (match ? ansiGreen : ansiRed) << std::hex << "output rgba expected: " << crcExpectedRgba << ", actual crc: " << crcrgba
@@ -211,7 +211,7 @@ static void testCrcMode0() {
 			//check bgra
 			uint64_t crcExpectedBgra = 0x7d953478c6092e07; //-----------
 			util::CRC64 crcbgra;
-			for (const ImageBGRA& image : externalWriter->outputFramesBgra) image.crc(crcbgra);
+			for (const ImageBgra& image : externalWriter->outputFramesBgra) image.crc(crcbgra);
 
 			bool match = crcExpectedBgra == crcbgra;
 			std::cout << (match ? ansiGreen : ansiRed) << std::hex << "output bgra expected: " << crcExpectedBgra << ", actual crc: " << crcbgra
