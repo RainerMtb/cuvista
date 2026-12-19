@@ -23,6 +23,7 @@ void testOfxRender() {
 	ThreadPool pool(8);
 	ImageRgbaF4 input = ImageRgbaF4::readBmpFile("D:/VideoTest/image.bmp");
 	uint64_t crcExpected = 0x5ab1387c66d2ff2;
+	auto funcAbort = [] { return false; };
 
 	//cpu
 	{
@@ -56,7 +57,7 @@ void testOfxRender() {
 		Buffer src = Buffer(ctx, CL_MEM_READ_ONLY, input.sizeInBytes());
 		Buffer dest = Buffer(ctx, CL_MEM_WRITE_ONLY, input.sizeInBytes());
 		queue.enqueueWriteBuffer(src, CL_FALSE, 0, input.sizeInBytes(), input.data());
-		oclBufferTransform(queue, src, dest, input.height(), input.width(), input.strideInBytes() / sizeof(Float4), trf, false);
+		oclBufferTransform(queue, src, dest, input.height(), input.width(), input.strideInBytes() / sizeof(Float4), trf, false, funcAbort);
 
 		Mat<Float4> destMat = Mat<Float4>::allocate(input.height(), input.width());
 		queue.enqueueReadBuffer(dest, CL_TRUE, 0, input.sizeInBytes(), destMat.data());
@@ -76,7 +77,7 @@ void testOfxRender() {
 		cudaMalloc(&cudaDest, input.sizeInBytes());
 		cuMatf4 destMat(cudaDest, input.height(), input.width(), input.strideInBytes() / 16);
 		cudaStream_t cs = cudaStreamDefault;
-		cudaError_t status = cu::cudaTransform(cs, srcMat, destMat, trf, false);
+		cudaError_t status = cu::cudaTransform(cs, srcMat, destMat, trf, false, funcAbort);
 		//destMat.toMat().as<float>().unpack(4).saveAsBMP("f:/04_cuda.bmp", 1.0f);
 		uint64_t crc = destMat.toMat().crc();
 		std::cout << "cuda " << std::hex << crc << std::boolalpha << ", " << (crc == crcExpected) << std::endl;

@@ -74,7 +74,7 @@ public:
 	//get input image as stored in frame buffers
 	virtual void getInput(int64_t frameIndex, Image8& image) const = 0;
 	//stretch image to square pixels
-	virtual void stretchImage(Image8& image, const ImageStretcher& stretcher) const { image.stretch(stretcher, mPool); }
+	virtual void stretchImage(const Image8& srcImage, Image8& destImage, const ImageStretcher& stretcher) const { srcImage.stretchTo(destImage, stretcher, mPool); }
 	//destructor
 	virtual ~FrameExecutor() = default;
 

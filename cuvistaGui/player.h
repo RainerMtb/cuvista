@@ -75,6 +75,7 @@ private:
     QAudioFormat mAudioFormat;
     QVideoFrameFormat mVideoFormat;
     QVideoFrame mVideoFrame;
+    ImageRgba mVideoImage;
     ImageStretcher mStretcher;
     QAudioDevice mAudioDevice;
     QAudioSink* mAudioSink;

@@ -37,10 +37,10 @@ public:
 	virtual std::future<void> add(std::function<void()> job);
 
 	//iterate over job array
-	virtual void addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd);
+	virtual void addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd, size_t step = 1);
 
 	//iterate over job array
-	virtual void workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd);
+	virtual void workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd, size_t step = 1);
 
 	//number of threads
 	virtual size_t size() const;

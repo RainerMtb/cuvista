@@ -82,13 +82,14 @@ void ProgressWindow::setBackgroundColor(QString style) {
 
 ProgressGui::ProgressGui(MainData& data, ProgressWindow* progressWindow, FrameExecutor& executor) :
 	ProgressDisplay(50),
-	mInput(data.h, data.wOut),
-	mOutput(data.h, data.wOut),
-	mInputImage(mInput.data(), mInput.width(), mInput.height(), mInput.stride(), QImage::Format_RGBX8888),
-	mOutputImage(mOutput.data(), mOutput.width(), mOutput.height(), mOutput.stride(), QImage::Format_RGBX8888),
+	mProgressImage(data.h, data.w),
+	mInputDisplay(data.h, data.wOut),
+	mOutputDisplay(data.h, data.wOut),
+	mInputImage(mInputDisplay.data(), mInputDisplay.width(), mInputDisplay.height(), mInputDisplay.stride(), QImage::Format_RGBX8888),
+	mOutputImage(mOutputDisplay.data(), mOutputDisplay.width(), mOutputDisplay.height(), mOutputDisplay.stride(), QImage::Format_RGBX8888),
 	mProgressWindow { progressWindow },
 	mExecutor { executor },
-	mStretcher(mInput, data.w)
+	mStretcher(data.w, data.wOut, data.wOut * 4)
 {}
 
 void ProgressGui::update(const ProgressInfo& progress, bool force) {
@@ -101,15 +102,15 @@ void ProgressGui::update(const ProgressInfo& progress, bool force) {
 	if (imageDue && progress.readIndex > 0 && mProgressWindow->isVisible()) {
 		mTimePoint = timePointNow;
 		uint64_t idx = progress.readIndex - 1;
-		mExecutor.getInput(idx, mInput);
-		mExecutor.stretchImage(mInput, mStretcher);
+		mExecutor.getInput(idx, mProgressImage);
+		mExecutor.stretchImage(mProgressImage, mInputDisplay, mStretcher);
 		mProgressWindow->sigUpdateInput(mInputImage, QString::fromStdString(mExecutor.mFrame.ptsForFrameAsString(idx)));
 	}
 	if (imageDue && progress.writeIndex > 0 && mProgressWindow->isVisible()) {
 		mTimePoint = timePointNow;
 		uint64_t idx = progress.writeIndex - 1;
-		mExecutor.getOutput(idx, mOutput);
-		mExecutor.stretchImage(mOutput, mStretcher);
+		mExecutor.getOutput(idx, mProgressImage);
+		mExecutor.stretchImage(mProgressImage, mOutputDisplay, mStretcher);
 		mProgressWindow->sigUpdateOutput(mOutputImage, QString::fromStdString(mExecutor.mFrame.ptsForFrameAsString(idx)));
 	}
 }

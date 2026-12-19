@@ -123,12 +123,12 @@
     </Link>
     <PostBuildEvent>
       <Command>copy $(OutDir)cuvistaGui.exe $(SolutionDir)bin\$(Platform)\Deploy
-copy $(FFMPEG_PATH)\bin\avcodec-62.dll $(SolutionDir)bin\$(Platform)\Deploy
-copy $(FFMPEG_PATH)\bin\avdevice-62.dll $(SolutionDir)bin\$(Platform)\Deploy
-copy $(FFMPEG_PATH)\bin\avformat-62.dll $(SolutionDir)bin\$(Platform)\Deploy
-copy $(FFMPEG_PATH)\bin\avutil-60.dll $(SolutionDir)bin\$(Platform)\Deploy
-copy $(FFMPEG_PATH)\bin\swresample-6.dll $(SolutionDir)bin\$(Platform)\Deploy
-copy $(FFMPEG_PATH)\bin\swscale-9.dll $(SolutionDir)bin\$(Platform)\Deploy
+copy $(FFMPEG_PATH)\bin\avcodec-63.dll $(SolutionDir)bin\$(Platform)\Deploy
+copy $(FFMPEG_PATH)\bin\avdevice-63.dll $(SolutionDir)bin\$(Platform)\Deploy
+copy $(FFMPEG_PATH)\bin\avformat-63.dll $(SolutionDir)bin\$(Platform)\Deploy
+copy $(FFMPEG_PATH)\bin\avutil-61.dll $(SolutionDir)bin\$(Platform)\Deploy
+copy $(FFMPEG_PATH)\bin\swresample-7.dll $(SolutionDir)bin\$(Platform)\Deploy
+copy $(FFMPEG_PATH)\bin\swscale-10.dll $(SolutionDir)bin\$(Platform)\Deploy
 </Command>
     </PostBuildEvent>
     <PostBuildEvent>

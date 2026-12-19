@@ -45,10 +45,10 @@ public:
 	std::future<void> add(std::function<void()> job) override;
 
 	//create jobs and add to queue by iterating from min to max and calling func
-	void addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd) override;
+	void addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd, size_t step = 1) override;
 
 	//create one shared job and iterate from min to max
-	void workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd) override;
+	void workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd, size_t step = 1) override;
 
 	//shutdown all threads
 	void shutdown() override;

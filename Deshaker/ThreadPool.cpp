@@ -80,23 +80,23 @@ std::future<void> ThreadPool::add(std::function<void()> job) {
 	return fut;
 }
 
-void ThreadPool::addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd) {
+void ThreadPool::addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd, size_t step) {
 	auto func = [=] (FuncIndex workIndex) {
 		for (size_t i = workIndex(); i < iterEnd; i = workIndex()) {
 			job(i);
 		}
 	};
-	workAndWait(func, iterStart, iterEnd);
+	workAndWait(func, iterStart, iterEnd, step);
 }
 
-void ThreadPool::workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd) {
+void ThreadPool::workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd, size_t step) {
 	std::unique_lock lock(mMutexWork);
 	size_t idx = iterStart;
 	std::mutex m;
 	auto sharedIndex = [&] {
 		std::lock_guard lck(m);
 		size_t temp = idx;
-		idx++;
+		idx += step;
 		mHasSharedWork = idx < iterEnd;
 		return temp;
 	};

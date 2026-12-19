@@ -80,6 +80,7 @@ private:
     MainData mData;
     ImageYuv mInputYUV;
     ImageBgr mInputBGR;
+    ImageBgr mDisplayBGR;
     ImageStretcher mStretcher;
     QImage mInputImage;
 

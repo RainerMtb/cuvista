@@ -83,7 +83,7 @@ void cl::oclBufferRenderBanner(CommandQueue queue, Buffer src, Buffer dest, int 
 	}
 }
 
-void cl::oclBufferTransform(CommandQueue queue, Buffer src, Buffer dest, int h, int w, int stride, AffineDataFloat trf, bool isPreview) {
+void cl::oclBufferTransform(CommandQueue queue, Buffer src, Buffer dest, int h, int w, int stride, AffineDataFloat trf, bool isPreview, std::function<bool()> isAbort) {
 	size_t srcSize = src.getInfo<CL_MEM_SIZE>();
 	size_t destSize = dest.getInfo<CL_MEM_SIZE>();
 	assert(destSize >= srcSize && destSize && srcSize >= h * w * 16 && "invalid buffer sizes");

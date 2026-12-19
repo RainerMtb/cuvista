@@ -43,7 +43,8 @@ const FFmpegVersions* versionsRuntime() {
         .avcodec = avcodec_version(),
         .avformat = avformat_version(),
         .swscale = swscale_version(),
-        .swresample = swresample_version()
+        .swresample = swresample_version(),
+        .versionInfo = av_version_info()
     };
     return &ffmpeg_runtime_versions;
 }

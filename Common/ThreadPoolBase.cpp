@@ -26,16 +26,16 @@ std::future<void> ThreadPoolBase::add(std::function<void()> job) {
 }
 
 //iterate over job array
-void ThreadPoolBase::addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd) {
-	for (size_t i = iterStart; i < iterEnd; i++) {
+void ThreadPoolBase::addAndWait(std::function<void(size_t)> job, size_t iterStart, size_t iterEnd, size_t step) {
+	for (size_t i = iterStart; i < iterEnd; i += step) {
 		std::bind(job, i)();
 	}
 }
 
 //iterate over job array
-void ThreadPoolBase::workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd) {
+void ThreadPoolBase::workAndWait(FuncPool sharedJob, size_t iterStart, size_t iterEnd, size_t step) {
 	size_t idx = iterStart;
-	FuncIndex workIndex = [&] { return idx++; };
+	FuncIndex workIndex = [&] { return idx += step; };
 	sharedJob(workIndex);
 }
 

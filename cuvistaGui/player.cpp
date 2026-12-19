@@ -100,6 +100,7 @@ void PlayerWriter::open(OutputOption outputOption) {
 
     //set up video frame
     mVideoFormat = QVideoFrameFormat(QSize(mData.wOut, mData.h), QVideoFrameFormat::Format_RGBX8888);
+    mVideoImage = ImageRgba(mData.h, mData.w, mData.stride4);
     mStretcher = ImageStretcher(mData.w, mData.wOut, mData.wOut * 4);
 
     //handling input streams
@@ -171,8 +172,8 @@ void PlayerWriter::writeOutput(const FrameExecutor& executor) {
 
     } else {
         ImageRgba image(mVideoFrame.height(), mVideoFrame.width(), mVideoFrame.bytesPerLine(0), mVideoFrame.bits(0));
-        executor.getOutput(frameIndex, image);
-        executor.stretchImage(image, mStretcher);
+        executor.getOutput(frameIndex, mVideoImage);
+        executor.stretchImage(mVideoImage, image, mStretcher);
         mVideoFrame.unmap();
     }
 

@@ -201,17 +201,18 @@ void RawMemoryStoreWriter::writeOutputFile(const std::string& outputFile, int ma
 BmpImageWriter::BmpImageWriter(MainData& data, MovieReader& reader) :
 	ImageWriter(data, reader),
 	worker { [] {} },
-	imageBgra(data.h, data.wOut),
-	stretcher(imageBgra, data.w)
+	imageBgra(data.h, data.w),
+	imageBgraOut(data.h, data.wOut),
+	stretcher(data.w, data.wOut, data.wOut * 4)
 {}
 
 void BmpImageWriter::writeOutput(const FrameExecutor& executor) {
 	worker.join();
 	executor.getOutput(frameIndex, imageBgra);
-	executor.stretchImage(imageBgra, stretcher);
+	executor.stretchImage(imageBgra, imageBgraOut, stretcher);
 	std::string fname = makeFilename("bmp");
 	worker = std::jthread([&, fname] {
-		imageBgra.saveBmpColor(fname);
+		imageBgraOut.saveBmpColor(fname);
 		this->outputBytesWritten += 3ull * mData.h * mData.wOut;
 		this->encodedBytesTotal += std::filesystem::file_size(std::filesystem::path(fname));
 	});

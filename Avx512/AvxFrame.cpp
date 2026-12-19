@@ -39,11 +39,7 @@ void AvxFrame::init() {
 	mBackground = AvxMatf(h, mData.stride4);
 	mWarped = AvxMatf(h, mData.stride4);
 	mOutput = AvxMatf(h, mData.stride4);
-
-	mFilterBuffer = AvxMatf(w, util::alignValue(h, 64)); //transposed
 	mFilterResult = AvxMatf(h, util::alignValue(w, 64));
-
-	mFilterBuffer4 = AvxMatf(w, util::alignValue(h * 4, 64)); //transposed
 	mFilterResult4 = AvxMatf(h, util::alignValue(w * 4, 64));
 
 	//fill background color
@@ -56,7 +52,7 @@ void AvxFrame::init() {
 	}
 	mBackground.copyTo(mWarped);
 
-	//allocate storage for luma sum
+	//allocate storage for luma sumHorz
 	luma.resize(mData.h * 16ull);
 }
 
@@ -99,7 +95,7 @@ void AvxFrame::createPyramid(int64_t frameIndex, std::span<int> hist, AffineData
 	size_t yuvIdx = frameIndex % mInput.size();
 	ImageYuv& yuv = mInput[yuvIdx];
 
-	//convert Y to float and sum up luma
+	//convert Y to float and sumHorz up luma
 	auto func = [&] (size_t r) {
 		V16f f = 1.0f / 255.0f;
 		uchar* srcPtr = yuv.row(r);
@@ -123,8 +119,7 @@ void AvxFrame::createPyramid(int64_t frameIndex, std::span<int> hist, AffineData
 
 	} else {
 		//filter first level
-		filter1(mFilterResult, mData.h, mData.w, mFilterBuffer, mFilterKernels[0]);
-		filter1(mFilterBuffer, mData.w, mData.h, Y, mFilterKernels[0]);
+		filter1(mFilterResult, mData.h, mData.w, Y, mFilterKernels[0]);
 	}
 
 	//create pyramid levels below by downsampling level above
@@ -183,10 +178,9 @@ void AvxFrame::outputData(int64_t frameIndex, AffineDataFloat trf) {
 	if (mData.bgmode == BackgroundMode::COLOR) mBackground.copyTo(mWarped);
 	std::vector<V16f> kernel = { mFilterKernels4[0], mFilterKernels4[1], mFilterKernels4[2], mFilterKernels4[3], mFilterKernels4[4] };
 
-	warpBack4(trf, mFilterResult4, mData.h, mData.w, mWarped, mPool);
-	filter4(mWarped, mData.h, mData.w, mFilterBuffer4, kernel, mPool);
-	filter4(mFilterBuffer4, mData.w, mData.h, mFilterResult4, kernel, mPool);
-	unsharp4(mWarped, mData.h, mData.w, mFilterResult4, mOutput, mData.unsharp4, mPool);
+	warpBack4(trf, mFilterResult4, mData.h, mData.w, mWarped);
+	filter4(mWarped, mData.h, mData.w, mFilterResult4, kernel);
+	unsharp4(mWarped, mData.h, mData.w, mFilterResult4, mOutput, mData.unsharp4);
 }
 
 void AvxFrame::getOutput(int64_t frameIndex, Image8& image) const {
@@ -269,6 +263,10 @@ void AvxFrame::transform(AffineDataFloat trf, const Matf4& src, Matf4& dest, Thr
 	assert(src.strideInBytes() % 64 == 0 && dest.strideInBytes() % 64 == 0 && "invalid stride for avx512");
 
 	auto func = [&] (size_t r) {
+		if (isAbort()) {
+			return;
+		}
+
 		for (size_t c = 0; c < src.cols(); c++) {
 			//warp back coordinates
 			float x0 = float(c);
@@ -339,52 +337,96 @@ void AvxFrame::renderBanner(ImageFloat& dest, const ImageFloat& banner, ThreadPo
 // ----- IMPLEMENTATION DETAILS ----------------------
 //----------------------------------------------------
 
-static V16f rotsum(V16f x, std::span<V16f> ks) {
-	V16f sum = x * ks[0];
+static V16f filterVertical(std::span<V16f> v, std::span<V16f> ks) {
+	//multiply and add
+	__m512 sum = _mm512_mul_ps(v[0], ks[0]);
+	for (size_t i = 1; i < ks.size(); i++) {
+		sum = _mm512_fmadd_ps(v[i], ks[i], sum);
+	}
+
+	//rotate source vector
+	for (size_t i = 0; i < ks.size() - 1; i++) {
+		v[i] = v[i + 1];
+	}
+	return sum;
+}
+
+static V16f filterHorizontal1(const Matf& src, size_t r, size_t c, size_t cmax, std::span<V16f> ks) {
+	V16f a;
+
+	//load vector
+	if (c == 0) {
+		__m512 x = _mm512_maskz_expandloadu_ps(0xFFFC, src.addr(r, c));
+		a = _mm512_mask_shuffle_ps(x, 0x0003, x, x, mask8(2, 2, 2, 3)); //repeat first value
+
+	} else if (c == cmax) {
+		__m512 x = _mm512_maskz_loadu_ps(0x3FFF, src.addr(r, c - 2));
+		a = _mm512_mask_shuffle_ps(x, 0xC000, x, x, mask8(0, 1, 1, 1)); //repeat last value
+
+	} else {
+		a = src.addr(r, c - 2);
+	}
+
+	//rotate and sum up
+	V16f sum = a * ks[0];
 	for (int i = 1; i < ks.size(); i++) {
-		x = x.rot<1>();
-		sum = _mm512_fmadd_ps(x, ks[i], sum);
+		a = a.rot<1>();
+		sum = _mm512_fmadd_ps(a, ks[i], sum);
 	}
 	return sum;
 }
 
 void AvxFrame::filter1(const AvxMatf& src, int h, int w, AvxMatf& dest, std::span<V16f> ks) {
-	//util::ConsoleTimer ic("avx filter " + std::to_string(w) + "x" + std::to_string(h));
-	auto func = [&] (FuncIndex workIndex) {
-		__m512i vw = _mm512_set1_epi32(dest.width());
-		__m512i idx = _mm512_loadu_epi32(iotas.i32x16);
-		__m512i vidx = _mm512_mullo_epi32(vw, idx);
+	assert(ks.size() == 5 && "kernel size must be 5");
+	size_t cmax = w - 12ull;
+	
+	auto func = [&] (size_t x) {
+		size_t c = std::clamp<size_t>(x, 0, cmax);
+		V16f buffer[5];
+
+		buffer[0] = filterHorizontal1(src, 0, c, cmax, ks);
+		buffer[1] = buffer[0];
+		buffer[2] = buffer[0];
+		buffer[3] = filterHorizontal1(src, 1, c, cmax, ks);
+
+		//main loop
 		__mmask16 mask = 0x0FFF;
-		V16f x, result;
-
-		for (size_t r = workIndex(); r < h; r = workIndex()) {
-			const float* row = src.addr(r, 0);
-
-			//write first points adhering to border
-			//first broadcast border point, then overwrite other points
-			x = _mm512_mask_loadu_ps(_mm512_set1_ps(row[0]), 0xFFFC, row - 2);
-			result = rotsum(x, ks);
-			_mm512_mask_i32scatter_ps(dest.addr(0, r), mask, vidx, result, 4);
-
-			//main loop
-			for (int c = 12; c < w - 12; c += 12) {
-				x = V16f(row + c - 2);
-				result = rotsum(x, ks);
-				_mm512_mask_i32scatter_ps(dest.addr(c, r), mask, vidx, result, 4);
-			}
-
-			//write last points adhering to border
-			x = _mm512_mask_loadu_ps(_mm512_set1_ps(row[w - 1]), 0x3FFF, row + w - 14);
-			result = rotsum(x, ks);
-			_mm512_mask_i32scatter_ps(dest.addr(w - 12, r), mask, vidx, result, 4);
+		for (size_t r = 0; r < h - 2ull; r++) {
+			buffer[4] = filterHorizontal1(src, r + 2, c, cmax, ks);
+			V16f result = filterVertical(buffer, ks);
+			result.storeu(dest.addr(r, c), mask);
 		}
+
+		filterVertical(buffer, ks).storeu(dest.addr(h - 2ull, c), mask);
+		filterVertical(buffer, ks).storeu(dest.addr(h - 1ull, c), mask);
 	};
-	mPool.workAndWait(func, 0, h);
+	defaultPool.addAndWait(func, 0, w, 12);
 }
 
-static V16f rotsum(V16f a, V16f b, std::span<V16f> ks) {
-	V16f x;
-	V16f sum = a * ks[0];
+static V16f filterHorizontal4(const Matf& src, size_t r, size_t c, size_t cmax, std::span<V16f> ks) {
+	V16f a, b, x, sum;
+
+	//load two vectors
+	if (c == 0) {
+		const float* ptr = src.addr(r, c);
+		a = ptr;
+		a = _mm512_shuffle_f32x4(a, a, mask8(0, 0, 0, 1));
+		b = ptr + 8;
+
+	} else if (c == cmax) {
+		const float* ptr = src.addr(r, cmax);
+		a = ptr - 8;
+		b = ptr;
+		b = _mm512_shuffle_f32x4(b, b, mask8(2, 3, 3, 3));
+
+	} else {
+		const float* ptr = src.addr(r, c);
+		a = ptr - 8;
+		b = ptr + 8;
+	}
+
+	//rotate and add
+	sum = a * ks[0];
 	x = _mm512_castsi512_ps(_mm512_alignr_epi32(_mm512_castps_si512(b), _mm512_castps_si512(a), 4));
 	sum = _mm512_fmadd_ps(x, ks[1], sum);
 	x = _mm512_castsi512_ps(_mm512_alignr_epi32(_mm512_castps_si512(b), _mm512_castps_si512(a), 8));
@@ -394,44 +436,34 @@ static V16f rotsum(V16f a, V16f b, std::span<V16f> ks) {
 	return _mm512_fmadd_ps(b, ks[4], sum);
 }
 
-void AvxFrame::filter4(const Matf& src, int h, int w, Matf& dest, std::span<V16f> kernel, ThreadPoolBase& pool) {
-	int stride = int(dest.cols());
-	__m512i strides = _mm512_set1_epi32(stride);
-	__m512i idx;
-	__m512i vidx;
-	idx = _mm512_setr_epi32(0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3);
-	vidx = _mm512_mullo_epi32(strides, idx);
-	idx = _mm512_broadcast_i32x4(_mm_setr_epi32(0, 1, 2, 3));
-	vidx = _mm512_add_epi32(vidx, idx);
+void AvxFrame::filter4(const Matf& src, int h, int w, Matf& dest, std::span<V16f> ks) {
+	assert(ks.size() == 5 && "kernel size must be 5");
+	size_t cmax = w * 4ull - 16;
 
-	auto func = [&] (size_t r) {
-		V16f a, b, result;
-		const float* row = src.addr(r, 0);
+	auto func = [&] (size_t x) {
+		size_t c = std::clamp<size_t>(x * 4, 0, cmax);
+		V16f buffer[5];
 
-		a = V16f(row[0], row[1], row[2], row[3], row[0], row[1], row[2], row[3], row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7]);
-		b = V16f(row + 8);
-		result = rotsum(a, b, kernel);
-		float* destPtr = dest.addr(0, r * 4ull);
-		_mm512_i32scatter_ps(destPtr, vidx, result, 4);
+		//repeat first row
+		buffer[0] = filterHorizontal4(src, 0, c, cmax, ks);
+		buffer[1] = buffer[0];
+		buffer[2] = buffer[0];
+		buffer[3] = filterHorizontal4(src, 1, c, cmax, ks);
 
 		//main loop
-		destPtr += 2 * stride;
-		a = V16f(row);
-		for (int c = 2; c < w - 5; c += 4) {
-			b = V16f(row + c * 4 + 8);
-			result = rotsum(a, b, kernel);
-			_mm512_i32scatter_ps(destPtr, vidx, result, 4);
-			destPtr += 4 * stride;
-			a = b;
+		for (size_t r = 0; r < h - 2ull; r++) {
+			buffer[4] = filterHorizontal4(src, r + 2, c, cmax, ks);
+			V16f result = filterVertical(buffer, ks);
+			result.storeu(dest.addr(r, c));
 		}
 
-		const float* ptr = row + w * 4 - 24;
-		a = V16f(ptr);
-		b = V16f(ptr[16], ptr[17], ptr[18], ptr[19], ptr[20], ptr[21], ptr[22], ptr[23], ptr[20], ptr[21], ptr[22], ptr[23], ptr[20], ptr[21], ptr[22], ptr[23]);
-		result = rotsum(a, b, kernel);
-		_mm512_i32scatter_ps(dest.addr(w - 4ull, r * 4ull), vidx, result, 4);
+		//repeat last row
+		filterVertical(buffer, ks).storeu(dest.addr(h - 2ull, c));
+
+		//repeat last row again
+		filterVertical(buffer, ks).storeu(dest.addr(h - 1ull, c));
 	};
-	pool.addAndWait(func, 0, h);
+	mPool.addAndWait(func, 0, w, 4);
 }
 
 void AvxFrame::downsample(const float* srcptr, int h, int w, int stride, float* destptr, int destStride) {
@@ -714,7 +746,7 @@ V16f AvxFrame::interpolate(V16f f00, V16f f10, V16f f01, V16f f11, V16f dx, V16f
 	return dx1 * dy1 * f00 + dx1 * dy * f10 + dx * dy1 * f01 + dx * dy * f11;
 }
 
-void AvxFrame::warpBack4(const AffineDataFloat& trf, const Matf& input, int h, int w, Matf& dest, ThreadPoolBase& pool) {
+void AvxFrame::warpBack4(const AffineDataFloat& trf, const Matf& input, int h, int w, Matf& dest) {
 	//util::ConsoleTimer ic("avx warp4");
 	//transform parameters
 	V16f m00 = trf.m00;
@@ -798,7 +830,7 @@ void AvxFrame::warpBack4(const AffineDataFloat& trf, const Matf& input, int h, i
 			}
 		}
 	};
-	pool.addAndWait(func, 0, h);
+	mPool.addAndWait(func, 0, h);
 }
 
 void AvxFrame::warpBack1(const AffineDataFloat& trf, const AvxMatf& input, AvxMatf& dest) {
@@ -873,7 +905,7 @@ void AvxFrame::warpBack1(const AffineDataFloat& trf, const AvxMatf& input, AvxMa
 	mPool.addAndWait(func, 0, mData.h);
 }
 
-void AvxFrame::unsharp4(const Matf& warped, int h, int w, Matf& gauss, Matf& out, Float4 unsharp4, ThreadPoolBase& pool) {
+void AvxFrame::unsharp4(const Matf& warped, int h, int w, Matf& gauss, Matf& out, Float4 unsharp4) {
 	//util::ConsoleTimer ic("avx unsharp");
 	auto func = [&] (FuncIndex workIndex) {
 		V16f unsharp(unsharp4[0], unsharp4[1], unsharp4[2], unsharp4[3]);
@@ -888,7 +920,7 @@ void AvxFrame::unsharp4(const Matf& warped, int h, int w, Matf& gauss, Matf& out
 			}
 		}
 	};
-	pool.workAndWait(func, 0, h);
+	mPool.workAndWait(func, 0, h);
 }
 
 void AvxFrame::writeVuyx(Image8& dest) const {

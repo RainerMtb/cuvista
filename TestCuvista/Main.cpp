@@ -26,7 +26,7 @@ int main() {
 
 	std::vector<std::string> argsLines = {
 		/*0*/ "-info",
-		/*1*/ "-i d:/VideoTest/example.mp4 -o f:/videoOut.mp4 -bgmode color -y -verbose",
+		/*1*/ "-i d:/VideoTest/example.mp4 -o f:/videoOut.mp4 -bgmode color -y -device 1",
 		/*2*/ "-device 1 -i d:/VideoTest/02short.mp4 -o f:/videoOut.mp4 -y -mode 2",
 		/*3*/ "-i d:/VideoTest/example.mp4 -o f:/videoOut.mp4 -bgmode color -y -zoom -8 -device 1 -enc nvenc:h264 -verbose -mode 0",
 		/*4*/ "-i d:/VideoTest/02.mp4 -o f:/videoOut.mp4 -y -device 2 -enc ffmpeg:h264",

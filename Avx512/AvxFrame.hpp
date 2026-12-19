@@ -55,8 +55,8 @@ private:
 	ImageYuv mReadBuffer;
 	std::vector<ImageYuv> mInput;
 	std::vector<AvxMatf> mPyr;
-	AvxMatf mFilterBuffer, mFilterResult;
-	AvxMatf mBackground, mFilterBuffer4, mFilterResult4, mWarped, mOutput;
+	AvxMatf mFilterResult, mBackground, mWarped, mOutput;
+	AvxMatf mFilterResult4;
 	std::vector<int> luma;
 
 	std::vector<std::vector<V16f>> mFilterKernels = {
@@ -77,9 +77,9 @@ private:
 	std::vector<float> mFactorU = { 0.0f, -0.392f, 2.017f, 0.0f };
 	std::vector<float> mFactorV = { 1.596f, -0.813f, 0.0f, 0.0f };
 
-	void warpBack4(const AffineDataFloat& trf, const Matf& input, int h, int w, Matf& dest, ThreadPoolBase& pool);
-	void filter4(const Matf& src, int h, int w, Matf& dest, std::span<V16f> kernel, ThreadPoolBase& pool);
-	void unsharp4(const Matf& warped, int h, int w, Matf& gauss, Matf& out, Float4 unsharp4, ThreadPoolBase& pool);
+	void warpBack4(const AffineDataFloat& trf, const Matf& input, int h, int w, Matf& dest);
+	void filter4(const Matf& src, int h, int w, Matf& dest, std::span<V16f> ks);
+	void unsharp4(const Matf& warped, int h, int w, Matf& gauss, Matf& out, Float4 unsharp4);
 
 	void yuvToFloat4(const ImageYuv& yuv, AvxMatf& dest);
 	void downsample(const float* srcptr, int h, int w, int stride, float* destptr, int destStride);

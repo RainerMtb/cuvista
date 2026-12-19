@@ -46,8 +46,8 @@ namespace im {
 		}
 	}
 
-	ImageStretcher::ImageStretcher(const Image8& image, int sourceWidth) :
-		ImageStretcher(sourceWidth, image.width(), image.cols())
+	ImageStretcher::ImageStretcher(const Image8& srcImage, const Image8& destImage) :
+		ImageStretcher(srcImage.width(), destImage.width(), destImage.cols())
 	{}
 
 	ImageStretcher::ImageStretcher() :
@@ -55,34 +55,34 @@ namespace im {
 		targetWidth { 0 }
 	{}
 
-	ImageStretcher Image8::createStretcher(int sourceWidth) {
-		return ImageStretcher(*this, sourceWidth);
+	ImageStretcher Image8::createStretcherFrom(const Image8& srcImage) const {
+		return ImageStretcher(srcImage, *this);
 	}
 
-	void Image8::stretch(const ImageStretcher& stretcher, ThreadPoolBase& pool) {
-		assert(width() == stretcher.targetWidth && cols() == stretcher.f.size() && cols() == stretcher.x0.size() && cols() == stretcher.x1.size() && "invalid parameters");
-		if (stretcher.sourceWidth == stretcher.targetWidth) return;
+	void Image8::stretchTo(Image8& destImage, const ImageStretcher& stretcher, ThreadPoolBase& pool) const {
+		assert(destImage.width() == stretcher.targetWidth && destImage.cols() == stretcher.f.size() && "invalid parameters");
 
-		constexpr uint32_t maxVal = 1 << 16;
-		int bufH = (int) pool.size();
-		int bufW = cols();
-		ImageY<uchar> buffer(bufH, bufW, 255);
+		std::function<void(size_t)> fcn;
+		if (stretcher.sourceWidth == stretcher.targetWidth) {
+			fcn = [&] (size_t r) {
+				std::copy_n(row(r), cols(), destImage.row(r));
+			};
 
-		auto fcn = [&] (size_t r) {
-			//store one row of pixels in buffer
-			uchar* pixelRow = buffer.row(pool.currentThreadIndex());
-			uchar* ptr = row(r);
-			std::copy_n(ptr, cols(), pixelRow);
+		} else {
+			constexpr uint32_t maxVal = 1 << 16;
+			fcn = [&] (size_t r) {
+				const uchar* src = row(r);
+				uchar* dest = destImage.row(r);
+				for (size_t c = 0; c < destImage.cols(); c++) {
+					uint32_t x0 = src[stretcher.x0[c]];
+					uint32_t x1 = src[stretcher.x1[c]];
+					uint32_t f = stretcher.f[c];
+					uint32_t x = x0 * (maxVal - f) + x1 * f;
+					dest[c] = x / maxVal;
+				}
+			};
+		}
 
-			//overwrite pixel row
-			for (size_t c = 0; c < cols(); c++) {
-				uint32_t x0 = pixelRow[stretcher.x0[c]];
-				uint32_t x1 = pixelRow[stretcher.x1[c]];
-				uint32_t f = stretcher.f[c];
-				uint32_t x = x0 * (maxVal - f) + x1 * f;
-				ptr[c] = x / maxVal;
-			}
-		};
 		pool.addAndWait(fcn, 0, height());
 	}
 
@@ -397,6 +397,8 @@ namespace im {
 	}
 
 	void ImageYuv::convertTo(Image8& dest, ThreadPoolBase& pool) const {
+		assert(dest.width() >= width() && dest.height() >= height() && "invalid image sizes");
+
 		int offset = stride() * height();
 		if (dest.imageType() == ImageType::VUYX) {
 			for (int r = 0; r < height(); r++) {

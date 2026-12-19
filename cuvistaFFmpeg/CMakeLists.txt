@@ -29,7 +29,7 @@ if (CMAKE_SYSTEM_NAME MATCHES Windows)
     #check one exemplary shared ffmpeg file, assume others will be there as well
     find_library(ffmpegLIB avcodec.lib REQUIRED NO_DEFAULT_PATH HINTS "${FFMPEG_PATH}/lib")
     find_path(ffmpegH avcodec.h REQUIRED NO_DEFAULT_PATH HINTS "${FFMPEG_PATH}/include/libavcodec")
-    find_program(ffmpegDLL avcodec-62.dll REQUIRED NO_DEFAULT_PATH HINTS "${FFMPEG_PATH}/bin")
+    find_program(ffmpegDLL avcodec-63.dll REQUIRED NO_DEFAULT_PATH HINTS "${FFMPEG_PATH}/bin")
 
     link_directories("${FFMPEG_PATH}/lib")
     include_directories("${FFMPEG_PATH}/include")

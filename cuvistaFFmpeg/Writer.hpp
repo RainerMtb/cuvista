@@ -48,7 +48,7 @@ public:
 };
 
 
-//-----------------------------------------------------------------------------------
+//------------------ base for video encoder -------------------------------------------
 class FFmpegFormatWriter : public NullWriter {
 
 protected:
@@ -100,7 +100,7 @@ protected:
 };
 
 
-//-----------------------------------------------------------------------------------
+//------------------- encode via ffmpeg -------------------------------------------------
 class FFmpegWriter : public FFmpegFormatWriter {
 
 protected:
@@ -135,7 +135,7 @@ public:
 };
 
 
-//-----------------------------------------------------------------------------------
+//----------------- write to pipe output in asf container ---------------------------
 class AsfPipeWriter : public FFmpegWriter, public PipeWriter {
 
 private:
@@ -231,7 +231,7 @@ public:
 };
 
 
-//--------------- vaapi encoder -----------------------------------------------------
+//--------------- vulkan encoder -----------------------------------------------------
 
 class VulkanFFmpegWriter : public FFmpegWriter {
 

@@ -20,17 +20,17 @@
 
 #include "ImageClasses.hpp"
 
-class ImageXamlBGRA : public im::ImageBgra {
+class ImageXamlBgra : public im::ImageBgra {
 
 private:
     winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap;
 
-    ImageXamlBGRA(winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap, int h, int w, unsigned char* data);
+    ImageXamlBgra(winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap, int h, int w, unsigned char* data);
 
 public:
-    ImageXamlBGRA();
+    ImageXamlBgra();
 
-    static ImageXamlBGRA create(winrt::Microsoft::UI::Xaml::Controls::IImage xamlImage, int h, int w);
+    static ImageXamlBgra create(winrt::Microsoft::UI::Xaml::Controls::IImage xamlImage, int h, int w);
 
     winrt::fire_and_forget loadImageScaledToFit(winrt::hstring file);
     void invalidate();

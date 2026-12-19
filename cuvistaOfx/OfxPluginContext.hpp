@@ -50,7 +50,6 @@ namespace ofx {
 		int64_t mTimelineStart = -1;
 		int64_t mTimelineEnd = -1;
 		Trajectory mTrajectory;
-		Float4 mTransparentPixel = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 		int mPluginIndex = 0;
 		int mClipHeight = 0;

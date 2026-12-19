@@ -309,7 +309,7 @@ void AffineSolverAvx512::computeSimilar(std::span<PointBase> points, Affine2D& d
 			s = _mm512_fmadd_pd(a, b, s);
 		}
 
-		//horizontal sum
+		//horizontal sumHorz
 		__m512d b;
 		b = _mm512_shuffle_pd(s, s, 0b01010101);
 		s = _mm512_add_pd(s, b);

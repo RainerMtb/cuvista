@@ -205,7 +205,7 @@ void OpenClFrame::init() {
 		//allocate pyramid array, one image holds all levels, kernel type image2d_array_depth_t
 		clData.pyramid = Image2DArray(clData.context, CL_MEM_READ_WRITE, fmt32, mData.pyramidCount, mData.w, mData.pyramidRowCount, 0, 0);
 
-		//allocate luma sum buffer
+		//allocate luma sumHorz buffer
 		clData.luma = Buffer(clData.context, CL_MEM_READ_WRITE, mData.w * sizeof(cl_int) * 256);
 
 		//allocate gamma lookup
@@ -330,7 +330,7 @@ void OpenClFrame::createPyramid(int64_t frameIndex, std::span<int> hist, AffineD
 		//lower levels of pyramid
 		createPyramidLevels(pyrIdx, w, h);
 
-		//sum up luma values
+		//sumHorz up luma values
 		lumaHist(clData.luma, mData.w, clData);
 		clData.queue.enqueueReadBuffer(clData.luma, CL_TRUE, 0, sizeof(cl_int) * 256, hist.data());
 

@@ -304,10 +304,11 @@ void cuvistaGui::setInputFile(const QString& inputPath) {
             ui.inputPosition->setValue(2.0 / mReader->frameCount);
 
             //set up converter to BGR for display in UI
-            mInputBGR = ImageBgr(mReader->h, mReader->wOut());
-            mStretcher = ImageStretcher(mInputBGR, mReader->w);
+            mInputBGR = ImageBgr(mReader->h, mReader->w);
+            mDisplayBGR = ImageBgr(mReader->h, mReader->wOut());
+            mStretcher = ImageStretcher(mInputBGR, mDisplayBGR);
             //wrap QImage around existing data
-            mInputImage = QImage(mInputBGR.data(), mInputBGR.width(), mInputBGR.height(), mInputBGR.strideInBytes(), QImage::Format_BGR888);
+            mInputImage = QImage(mDisplayBGR.data(), mDisplayBGR.width(), mDisplayBGR.height(), mDisplayBGR.strideInBytes(), QImage::Format_BGR888);
             updateInputImage();
         }
 
@@ -372,7 +373,7 @@ void cuvistaGui::seek(double frac) {
 
 void cuvistaGui::updateInputImage() {
     mInputYUV.convertTo(mInputBGR);
-    mInputBGR.stretch(mStretcher);
+    mInputBGR.stretchTo(mDisplayBGR, mStretcher);
     ui.imageInput->setImage(mInputImage);
 }
 

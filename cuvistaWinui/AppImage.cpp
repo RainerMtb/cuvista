@@ -24,27 +24,27 @@
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 
 
-ImageXamlBGRA::ImageXamlBGRA() :
+ImageXamlBgra::ImageXamlBgra() :
     bitmap(1, 1)
 {}
 
-ImageXamlBGRA::ImageXamlBGRA(winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap, int h, int w, unsigned char* data) :
+ImageXamlBgra::ImageXamlBgra(winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap, int h, int w, unsigned char* data) :
     ImageBgra(h, w, w * 4, data),
     bitmap { bitmap }
 {}
 
 //create WriteableBitmap, create ImageBgra from that bitmap, set Xaml Image Source to that bitmap
-ImageXamlBGRA ImageXamlBGRA::create(winrt::Microsoft::UI::Xaml::Controls::IImage xamlImage, int h, int w) {
+ImageXamlBgra ImageXamlBgra::create(winrt::Microsoft::UI::Xaml::Controls::IImage xamlImage, int h, int w) {
     winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap(w, h);
     xamlImage.Source(bitmap);
-    return ImageXamlBGRA(bitmap, h, w, bitmap.PixelBuffer().data());
+    return ImageXamlBgra(bitmap, h, w, bitmap.PixelBuffer().data());
 }
 
 
 using namespace winrt::Windows::Graphics::Imaging;
 using namespace winrt::Windows::Storage::Streams;
 
-winrt::fire_and_forget ImageXamlBGRA::loadImageScaledToFit(winrt::hstring file) {
+winrt::fire_and_forget ImageXamlBgra::loadImageScaledToFit(winrt::hstring file) {
     int s = std::min(width(), height());
 
     //load image scaled
@@ -64,7 +64,7 @@ winrt::fire_and_forget ImageXamlBGRA::loadImageScaledToFit(winrt::hstring file) 
     unsigned char* src = pixelData.data();
 
     //first set all destination pixels transparent
-    std::fill(data(), data() + sizeInBytes(), 0);
+    std::fill_n(data(), sizeInBytes(), 0);
 
     //copy pixel data to WriteableBitmap
     int pixelOffset = (height() - s) * width() / 2 + (width() - s) / 2;
@@ -79,7 +79,7 @@ winrt::fire_and_forget ImageXamlBGRA::loadImageScaledToFit(winrt::hstring file) 
     co_return;
 }
 
-void ImageXamlBGRA::invalidate() {
+void ImageXamlBgra::invalidate() {
     bitmap.Invalidate();
 }
 

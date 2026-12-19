@@ -28,6 +28,7 @@
 
 struct FFmpegVersions {
 	unsigned int avutil, avcodec, avformat, swscale, swresample;
+	std::string_view versionInfo;
 
 	bool operator < (const FFmpegVersions& v) const;
 	bool operator == (const FFmpegVersions& v) const;

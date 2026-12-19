@@ -49,55 +49,58 @@ void FFmpegReader::open(const std::string& source) {
 
 //open audio decoding
 int FFmpegReader::openAudioDecoder(std::shared_ptr<OutputStreamContextBase> sposc) {
-    std::shared_ptr<OutputStreamContext> posc = dynamic_pointer_cast<OutputStreamContext>(sposc);
-    if (!posc)
+    std::shared_ptr<OutputStreamContext> sptr = dynamic_pointer_cast<OutputStreamContext>(sposc);
+    if (!sptr)
         throw AVException("cannot cast to output stream context");
 
     //input format and codec
-    AVCodecID id = posc->inputStream->codecpar->codec_id;
-    posc->audioInCodec = avcodec_find_decoder(id);
-    if (!posc->audioInCodec)
+    OutputStreamContext& osc = *sptr;
+    AVCodecID id = osc.inputStream->codecpar->codec_id;
+    osc.audioInCodec = avcodec_find_decoder(id);
+    if (!osc.audioInCodec)
         throw AVException(std::format("cannot find audio decoder for '{}'", avcodec_get_name(id)));
-    posc->audioInCtx = avcodec_alloc_context3(posc->audioInCodec);
-    if (!posc->audioInCtx)
+    osc.audioInCtx = avcodec_alloc_context3(osc.audioInCodec);
+    if (!osc.audioInCtx)
         throw AVException("cannot allocate audio decoder context");
-    int retval = avcodec_parameters_to_context(posc->audioInCtx, posc->inputStream->codecpar);
+    int retval = avcodec_parameters_to_context(osc.audioInCtx, osc.inputStream->codecpar);
     if (retval < 0)
         throw AVException(av_make_error(retval, "cannot copy audio parameters to input context"));
-    retval = avcodec_open2(posc->audioInCtx, posc->audioInCodec, NULL);
+    retval = avcodec_open2(osc.audioInCtx, osc.audioInCodec, NULL);
     if (retval < 0)
         throw AVException(av_make_error(retval, "cannot open audio decoder"));
-    posc->audioInCtx->time_base = posc->inputStream->time_base;
+    osc.audioInCtx->time_base = osc.inputStream->time_base;
 
     //converter to float stereo
-    int sampleRate = posc->audioInCtx->sample_rate;
-    retval = swr_alloc_set_opts2(&posc->resampleCtx, &bufferChannelFormat, bufferSampleFormat, sampleRate, 
-        &posc->audioInCtx->ch_layout, posc->audioInCtx->sample_fmt, sampleRate, 0, NULL);
+    int sampleRate = osc.audioInCtx->sample_rate;
+    retval = swr_alloc_set_opts2(&osc.resampleCtx, &bufferChannelFormat, bufferSampleFormat, sampleRate, &osc.audioInCtx->ch_layout, osc.audioInCtx->sample_fmt, sampleRate, 0, NULL);
     if (retval < 0)
         throw AVException("cannot set audio resampler options");
-    retval = swr_init(posc->resampleCtx);
+    retval = swr_init(osc.resampleCtx);
     if (retval < 0)
         throw AVException(av_make_error(retval, "cannot init audio resampler"));
 
     //allocate output frame
-    posc->frameIn = av_frame_alloc();
-    if (!posc->frameIn)
+    osc.frameIn = av_frame_alloc();
+    if (!osc.frameIn)
         throw AVException("cannot allocate audio output frame");
 
     return sampleRate;
 }
 
 
+//number of input streams
 size_t FFmpegFormatReader::inputStreamCount() const {
     return mInputStreams.size();
 }
 
 
+//pointer to selected input stream context
 std::shared_ptr<StreamContext> FFmpegFormatReader::inputStream(size_t index) const {
     return mInputStreams[index];
 }
 
 
+//pointer to selected input stream context base class
 std::shared_ptr<StreamContextBase> FFmpegFormatReader::inputStreamBase(size_t index) const {
     return mInputStreams[index];
 }
@@ -247,6 +250,126 @@ bool FFmpegReader::read(FrameExecutor& executor) {
 }
 
 
+void FFmpegReader::readSidePackets(int sidx) {
+    //provide side packets to writers
+    for (std::shared_ptr<OutputStreamContext> posc : mInputStreams[sidx]->outputStreams) {
+        OutputStreamContext& osc = *posc;
+        if (osc.handling == StreamHandling::STREAM_COPY || osc.handling == StreamHandling::STREAM_TRANSCODE) {
+            std::unique_lock<std::mutex> lock(osc.mMutexSidePackets);
+            //we should store a packet from a secondary stream for processing
+            osc.sidePackets.emplace_back(frameIndex, av_packet);
+            //std::cout << "stream " << sidx << " pts " << av_packet->pts << " dts " << av_packet->dts << std::endl;
+
+            //limiting packets in memory
+            auto fcn = [] (int sum, const SidePacket& pkt) { return sum + pkt.packet->size; };
+            int siz = std::accumulate(osc.sidePackets.begin(), osc.sidePackets.end(), 0, fcn);
+            while (siz > sideDataMaxSize) {
+                siz -= osc.sidePackets.front().packet->size;
+                osc.sidePackets.pop_front();
+            }
+
+        } else if (osc.handling == StreamHandling::STREAM_DECODE) {
+            //decode the packets and store raw bytes
+            std::shared_ptr<StreamContext> sc = mInputStreams[sidx];
+            int response = avcodec_send_packet(osc.audioInCtx, av_packet);
+            if (response == AVERROR_EOF) {
+                break;
+
+            } else if (response < 0) {
+                ffmpeg_log_error(response, "cannot send audio packet to decoder", ErrorSource::READER);
+                break;
+            }
+
+            //timestamp for this audio packet relative to video stream
+            //double timeAudioStart = double(sc->inputStream->start_time) * sc->inputStream->time_base.num / sc->inputStream->time_base.den;
+            double timeVideoStart = double(av_stream->start_time) * av_stream->time_base.num / av_stream->time_base.den;
+            double timeAudio = double(av_packet->pts) * sc->inputStream->time_base.num / sc->inputStream->time_base.den - timeVideoStart;
+
+            int bytesPerSample = av_get_bytes_per_sample(bufferSampleFormat);
+            while (response >= 0) {
+                response = avcodec_receive_frame(osc.audioInCtx, osc.frameIn);
+                if (response == AVERROR(EAGAIN) || response == AVERROR_EOF)
+                    break;
+
+                else if (response < 0) {
+                    ffmpeg_log_error(response, "cannot receive audio packet from decoder", ErrorSource::READER);
+                    break;
+                }
+
+                //no sample rate conversion makes conversion functions simpler
+                int sampleCount = swr_get_out_samples(osc.resampleCtx, osc.frameIn->nb_samples);
+                int byteCount = sampleCount * bytesPerSample * 2; //two output channels in packed format
+                if (sampleCount > 0) {
+                    DecodedAudioPacket audioPacket = {
+                        .frameIndex = frameIndex,
+                        .pts = timeAudio,
+                        .audioData = std::vector<uint8_t>(byteCount),
+                    };
+                    //destination must be an array of arrays, only the first array is written with packed audio
+                    uint8_t* dest[AV_NUM_DATA_POINTERS] = { audioPacket.audioData.data() };
+                    int converted = swr_convert(osc.resampleCtx, dest, sampleCount, osc.frameIn->extended_data, osc.frameIn->nb_samples);
+                    if (converted > 0) {
+                        byteCount = converted * bytesPerSample * 2;
+                        audioPacket.audioData.resize(byteCount);
+
+                        //static std::ofstream file("f:/audio.raw", std::ios::binary);
+                        //file.write(reinterpret_cast<char*>(audioPacket.audioData.data()), audioPacket.audioData.size());
+                        std::unique_lock<std::mutex> lock(osc.mMutexSidePackets);
+                        osc.audioPackets.push_back(std::move(audioPacket));
+                    }
+                }
+            }
+        } //end audio decoding
+    } //end of stream
+}
+
+
+void FFmpegReader::handleInput(Image8& inputFrame) {
+    int w = av_codec_ctx->width;
+    int h = av_codec_ctx->height;
+    //std::cout << w << " " << h << std::endl;
+
+    //set up sws scaler after first frame has been decoded
+    if (!sws_scaler_ctx) {
+        sws_scaler_ctx = sws_getContext(w, h, av_codec_ctx->pix_fmt, w, h, AV_PIX_FMT_YUV444P, SWS_BILINEAR, NULL, NULL, NULL);
+    }
+    if (!sws_scaler_ctx) {
+        ffmpeg_log_error(0, "failed to initialize ffmpeg scaler", ErrorSource::READER);
+    }
+
+    //scale image data to YUV444
+    //swscaling directly to VUYX gives different results on windows and linux ????
+    uint8_t* frame_buffer[] = { inputFrame.plane(0), inputFrame.plane(1), inputFrame.plane(2), nullptr, nullptr, nullptr, nullptr, nullptr };
+    int linesizes[] = { inputFrame.stride(), inputFrame.stride(), inputFrame.stride(), 0, 0, 0, 0, 0 };
+    sws_scale(sws_scaler_ctx, av_frame->data, av_frame->linesize, 0, av_frame->height, frame_buffer, linesizes);
+
+    //store parameters for writer
+    int64_t timestamp = av_frame->best_effort_timestamp - av_stream->start_time;
+    if (av_frame->pts == AV_NOPTS_VALUE) {
+        av_frame->pts = av_frame->best_effort_timestamp;
+    }
+    std::unique_lock<std::mutex> lock(mVideoPacketMutex);
+    mVideoPacketList.emplace_back(frameIndex, av_frame->pts, av_frame->pkt_dts, av_frame->duration, timestamp);
+    //std::printf("frameIndex=%zd pts=%zd dts=%zd duration=%zd timestamp=%zd\n", frameIndex, av_frame->pts, av_frame->pkt_dts, av_frame->duration, av_frame->best_effort_timestamp);
+
+    //in some cases pts values are not in proper sequence, but frames decoded by ffmpeg are indeed in correct order
+    //in that case just reorder pts values -- bug in ffmpeg
+    auto it = mVideoPacketList.end();
+    it--;
+    while (it != mVideoPacketList.begin() && it->pts < std::prev(it)->pts) {
+        errorLogger().logWarning(std::format("input frame {} swapping pts {} and {}", frameIndex, it->pts, std::prev(it)->pts));
+        std::swap(it->pts, std::prev(it)->pts);
+        it--;
+    }
+
+    //stamp frame index into image
+    //inputFrame.writeText(std::to_string(frameIndex), 20, 20, 3, 3, im::TextAlign::TOP_LEFT);
+    //inputFrame.saveBmpPlanes(std::format("/mnt/f/wsl{:03d}.bmp", frameIndex));
+    //inputFrame.saveBmpPlanes(std::format("f:/win{:03d}.bmp", frameIndex));
+    inputFrame.index = frameIndex;
+}
+
+
 //read one frame from ffmpeg
 bool FFmpegReader::read(Image8& inputFrame) {
     assert(inputFrame.imageType() == ImageType::YUV && "invalid image format");
@@ -312,121 +435,13 @@ bool FFmpegReader::read(Image8& inputFrame) {
                 // do nothing here
 
             } else {
-                //provide side packets to writers
-                for (std::shared_ptr<OutputStreamContext> posc : mInputStreams[sidx]->outputStreams) {
-                    OutputStreamContext& osc = *posc;
-                    if (osc.handling == StreamHandling::STREAM_COPY || osc.handling == StreamHandling::STREAM_TRANSCODE) {
-                        std::unique_lock<std::mutex> lock(osc.mMutexSidePackets);
-                        //we should store a packet from a secondary stream for processing
-                        osc.sidePackets.emplace_back(frameIndex, av_packet);
-                        //std::cout << "stream " << sidx << " pts " << av_packet->pts << " dts " << av_packet->dts << std::endl;
-
-                        //limiting packets in memory
-                        auto fcn = [] (int sum, const SidePacket& pkt) { return sum + pkt.packet->size; };
-                        int siz = std::accumulate(osc.sidePackets.begin(), osc.sidePackets.end(), 0, fcn);
-                        while (siz > sideDataMaxSize) {
-                            siz -= osc.sidePackets.front().packet->size;
-                            osc.sidePackets.pop_front();
-                        }
-
-                    } else if (osc.handling == StreamHandling::STREAM_DECODE) {
-                        //decode the packets and store raw bytes
-                        std::shared_ptr<StreamContext> sc = mInputStreams[sidx];
-                        response = avcodec_send_packet(osc.audioInCtx, av_packet);
-                        if (response == AVERROR_EOF) {
-                            break;
-
-                        } else if (response < 0) {
-                            ffmpeg_log_error(response, "cannot send audio packet to decoder", ErrorSource::READER);
-                            break;
-                        }
-
-                        double t0 = double(videoStartTime) * timeBaseNum / timeBaseDen;
-                        double timestamp = double(av_packet->pts) * sc->inputStream->time_base.num / sc->inputStream->time_base.den - t0;
-
-                        int bytesPerSample = av_get_bytes_per_sample(bufferSampleFormat);
-                        while (response >= 0) {
-                            response = avcodec_receive_frame(osc.audioInCtx, osc.frameIn);
-                            if (response == AVERROR(EAGAIN) || response == AVERROR_EOF)
-                                break;
-
-                            else if (response < 0) {
-                                ffmpeg_log_error(response, "cannot receive audio packet from decoder", ErrorSource::READER);
-                                break;
-                            }
-
-                            //no sample rate conversion makes conversion functions simpler
-                            int sampleCount = swr_get_out_samples(osc.resampleCtx, osc.frameIn->nb_samples);
-                            int byteCount = sampleCount * bytesPerSample * 2; //two output channels in packed format
-                            if (sampleCount > 0) {
-                                DecodedAudioPacket audioPacket = {
-                                    .frameIndex = frameIndex,
-                                    .pts = timestamp,
-                                    .audioData = std::vector<uint8_t>(byteCount),
-                                };
-                                //destination must be an array of arrays, only the first array is written with packed audio
-                                uint8_t* dest[AV_NUM_DATA_POINTERS] = { audioPacket.audioData.data() };
-                                int converted = swr_convert(osc.resampleCtx, dest, sampleCount, osc.frameIn->extended_data, osc.frameIn->nb_samples);
-                                if (converted > 0) {
-                                    byteCount = converted * bytesPerSample * 2;
-                                    audioPacket.audioData.resize(byteCount);
-
-                                    //static std::ofstream file("f:/audio.raw", std::ios::binary);
-                                    //file.write(reinterpret_cast<char*>(audioPacket.audioData.data()), audioPacket.audioData.size());
-                                    std::unique_lock<std::mutex> lock(osc.mMutexSidePackets);
-                                    osc.audioPackets.push_back(std::move(audioPacket));
-                                }
-                            }
-                        }
-                    } //end audio decoding
-                } //end of stream
+                readSidePackets(sidx);
             }
         }
     }
 
     if (endOfInput == false) {
-        int w = av_codec_ctx->width;
-        int h = av_codec_ctx->height;
-        //std::cout << w << " " << h << std::endl;
-
-        //set up sws scaler after first frame has been decoded
-        if (!sws_scaler_ctx) {
-            sws_scaler_ctx = sws_getContext(w, h, av_codec_ctx->pix_fmt, w, h, AV_PIX_FMT_YUV444P, SWS_BILINEAR, NULL, NULL, NULL);
-        }
-        if (!sws_scaler_ctx) {
-            ffmpeg_log_error(0, "failed to initialize ffmpeg scaler", ErrorSource::READER);
-        }
-
-        //scale image data to YUV444
-        //swscaling directly to VUYX gives different results on windows and linux ????
-        uint8_t* frame_buffer[] = { inputFrame.plane(0), inputFrame.plane(1), inputFrame.plane(2), nullptr, nullptr, nullptr, nullptr, nullptr };
-        int linesizes[] = { inputFrame.stride(), inputFrame.stride(), inputFrame.stride(), 0, 0, 0, 0, 0 };
-        sws_scale(sws_scaler_ctx, av_frame->data, av_frame->linesize, 0, av_frame->height, frame_buffer, linesizes);
-
-        //store parameters for writer
-        int64_t timestamp = av_frame->best_effort_timestamp - av_stream->start_time;
-        if (av_frame->pts == AV_NOPTS_VALUE) {
-            av_frame->pts = av_frame->best_effort_timestamp;
-        }
-        std::unique_lock<std::mutex> lock(mVideoPacketMutex);
-        mVideoPacketList.emplace_back(frameIndex, av_frame->pts, av_frame->pkt_dts, av_frame->duration, timestamp);
-        //std::printf("frameIndex=%zd pts=%zd dts=%zd duration=%zd timestamp=%zd\n", frameIndex, av_frame->pts, av_frame->pkt_dts, av_frame->duration, av_frame->best_effort_timestamp);
-
-        //in some cases pts values are not in proper sequence, but frames decoded by ffmpeg are indeed in correct order
-        //in that case just reorder pts values -- bug in ffmpeg
-        auto it = mVideoPacketList.end();
-        it--;
-        while (it != mVideoPacketList.begin() && it->pts < std::prev(it)->pts) {
-            errorLogger().logWarning(std::format("input frame {} swapping pts {} and {}", frameIndex, it->pts, std::prev(it)->pts));
-            std::swap(it->pts, std::prev(it)->pts);
-            it--;
-        }
-
-        //stamp frame index into image
-        //inputFrame.writeText(std::to_string(frameIndex), 20, 20, 3, 3, im::TextAlign::TOP_LEFT);
-        //inputFrame.saveBmpPlanes(std::format("/mnt/f/wsl{:03d}.bmp", frameIndex));
-        //inputFrame.saveBmpPlanes(std::format("f:/win{:03d}.bmp", frameIndex));
-        inputFrame.index = frameIndex;
+        handleInput(inputFrame);
     }
 
     return endOfInput == false;

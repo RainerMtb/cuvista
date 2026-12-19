@@ -74,7 +74,7 @@ namespace ofx {
 		unsigned int cpuCount = 0;
 
 		MainData mData;
-		ThreadPool mPool = ThreadPool(std::thread::hardware_concurrency() / 2);
+		ThreadPool mPool = ThreadPool(std::thread::hardware_concurrency() * 2 / 3);
 
 		std::string getString(OfxPropertySetHandle handle, const char* id, 
 			int index = 0, StatusHandling handling = StatusHandling::DEBUG, std::source_location location = std::source_location::current());

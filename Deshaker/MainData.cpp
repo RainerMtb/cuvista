@@ -426,9 +426,6 @@ void MainData::validate(const MovieReader& reader) {
 	this->parNum = reader.parNum;
 	this->parDen = reader.parDen;
 	this->wOut = reader.wOut();
-	if (reader.wOut() < w)
-		throw AVException("pixel aspect ratio must be greater or equal 1.0");
-	
 	this->stride = util::alignValue(w, 64);
 	this->stride4 = util::alignValue(w * 4, 64);
 	this->strideFloat = stride * sizeof(float);

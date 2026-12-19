@@ -73,7 +73,7 @@ namespace cl {
 		Image2DArray pyramid;
 		//buffers for filtering on pyramid creation
 		std::vector<BufferImages> buffer;
-		//buffer for luma sum
+		//buffer for luma sumHorz
 		Buffer luma;
 		//buffer for gamma lookup
 		Buffer lutGamma;

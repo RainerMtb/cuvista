@@ -314,7 +314,7 @@ void PluginContext::renderFunc(OfxImageEffectHandle effect, OfxPropertySetHandle
 			cu::cudaRenderBanner(cs, srcMat, destMat, banner, bannerOffset, bannerY, bannerAlpha);
 
 		} else {
-			cu::cudaTransform(cs, srcMat, destMat, trf, isPreview);
+			cu::cudaTransform(cs, srcMat, destMat, trf, isPreview, funcAbort);
 		}
 
 	} else if (renderDevice == RenderDevice::OPEN_CL) {
@@ -331,7 +331,7 @@ void PluginContext::renderFunc(OfxImageEffectHandle effect, OfxPropertySetHandle
 			cl::oclBufferRenderBanner(queue, srcBuffer, destBuffer, h, w, rowBytes / sizeof(float4), banner, bannerOffset, bannerY, bannerAlpha);
 
 		} else {
-			cl::oclBufferTransform(queue, srcBuffer, destBuffer, h, w, rowBytes / sizeof(float4), trf, isPreview);
+			cl::oclBufferTransform(queue, srcBuffer, destBuffer, h, w, rowBytes / sizeof(float4), trf, isPreview, funcAbort);
 		}
 
 	} else if (renderDevice == RenderDevice::AVX512) {
@@ -345,7 +345,7 @@ void PluginContext::renderFunc(OfxImageEffectHandle effect, OfxPropertySetHandle
 			StridedMat<Float4> srcMat = StridedMat<Float4>::fromData(srcPtr, h, w, rowBytes);
 			StridedMat<Float4> destMat = StridedMat<Float4>::fromData(destPtr, h, w, rowBytes);
 			std::memset(destPtr, 0, h * rowBytes);
-			AvxFrame::transform(trf, srcMat, destMat, main.mPool, isPreview);
+			AvxFrame::transform(trf, srcMat, destMat, main.mPool, isPreview, funcAbort);
 		}
 
 	} else if (renderDevice == RenderDevice::CPU) {
@@ -355,19 +355,14 @@ void PluginContext::renderFunc(OfxImageEffectHandle effect, OfxPropertySetHandle
 			std::memcpy(destPtr, srcPtr, h * rowBytes);
 
 			//insert banner
-			if (funcAbort() == false) {
-				banner.copyTo(0, bannerOffset, banner.height(), w, destImage, bannerY, 0, bannerAlpha);
-			}
+			banner.copyTo(0, bannerOffset, banner.height(), w, destImage, bannerY, 0, bannerAlpha);
 
 		} else {
 			//source and destination frames
 			StridedMat<Float4> srcMat = StridedMat<Float4>::fromData(srcPtr, h, w, rowBytes);
 			StridedMat<Float4> destMat = StridedMat<Float4>::fromData(destPtr, h, w, rowBytes);
 			std::memset(destPtr, 0, h * rowBytes);
-
-			if (funcAbort() == false) {
-				CpuFrame::transform(trf, srcMat, destMat, main.mPool, isPreview, funcAbort);
-			}
+			CpuFrame::transform(trf, srcMat, destMat, main.mPool, isPreview, funcAbort);
 		}
 
 	} else {

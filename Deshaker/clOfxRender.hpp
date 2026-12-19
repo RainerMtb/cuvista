@@ -37,7 +37,7 @@ namespace cl {
 
 	void oclBufferRenderBanner(CommandQueue queue, Buffer src, Buffer dest, int h, int w, int stride, const im::ImageFloat& banner, int bannerOffset, int bannerY, float alpha);
 
-	void oclBufferTransform(CommandQueue queue, Buffer src, Buffer dest, int h, int w, int stride, AffineDataFloat trf, bool isPreview);
+	void oclBufferTransform(CommandQueue queue, Buffer src, Buffer dest, int h, int w, int stride, AffineDataFloat trf, bool isPreview, std::function<bool()> isAbort);
 }
 
 inline std::string kernelsOfxRender = R"(

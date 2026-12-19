@@ -175,23 +175,23 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
-    <None Include="$(FFMPEG_PATH)\bin\avcodec-62.dll">
-      <Filter>externDLL</Filter>
-    </None>
-    <None Include="$(FFMPEG_PATH)\bin\avformat-62.dll">
-      <Filter>externDLL</Filter>
-    </None>
-    <None Include="$(FFMPEG_PATH)\bin\avutil-60.dll">
-      <Filter>externDLL</Filter>
-    </None>
-    <None Include="$(FFMPEG_PATH)\bin\swresample-6.dll">
-      <Filter>externDLL</Filter>
-    </None>
-    <None Include="$(FFMPEG_PATH)\bin\swscale-9.dll">
-      <Filter>externDLL</Filter>
-    </None>
     <None Include="Package.StoreAssociation.xml" />
     <None Include="$(SolutionDir)bin\$(Platform)\$(Configuration)\cuvistaFFmpeg.dll">
+      <Filter>externDLL</Filter>
+    </None>
+    <None Include="$(FFMPEG_PATH)\bin\avcodec-63.dll">
+      <Filter>externDLL</Filter>
+    </None>
+    <None Include="$(FFMPEG_PATH)\bin\avformat-63.dll">
+      <Filter>externDLL</Filter>
+    </None>
+    <None Include="$(FFMPEG_PATH)\bin\avutil-61.dll">
+      <Filter>externDLL</Filter>
+    </None>
+    <None Include="$(FFMPEG_PATH)\bin\swresample-7.dll">
+      <Filter>externDLL</Filter>
+    </None>
+    <None Include="$(FFMPEG_PATH)\bin\swscale-10.dll">
       <Filter>externDLL</Filter>
     </None>
   </ItemGroup>

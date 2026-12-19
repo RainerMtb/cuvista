@@ -94,6 +94,7 @@ class BmpImageWriter : public ImageWriter {
 
 private:
 	ImageBgra imageBgra;
+	ImageBgra imageBgraOut;
 	ImageStretcher stretcher;
 	std::jthread worker;
 

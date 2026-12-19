@@ -37,7 +37,6 @@ extern "C" {
 #include "OutputOption.hpp"
 #include "FFmpegUtil.hpp"
 #include "ErrorLogger.hpp"
-#include "DeviceInfo.hpp"
 
 
 class SidePacket {

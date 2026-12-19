@@ -34,7 +34,7 @@ bool FFmpegVersions::operator == (const FFmpegVersions& v) const {
 }
 
 std::ostream& operator << (std::ostream& os, const FFmpegVersions& v) {
-    os << "FFMPEG Versions:" << std::endl;
+    os << "FFMPEG Version: " << v.versionInfo << std::endl;
     os << "libavutil:     " << v.toString(v.avutil) << std::endl;
     os << "libavcodec:    " << v.toString(v.avcodec) << std::endl;
     os << "libavformat:   " << v.toString(v.avformat) << std::endl;

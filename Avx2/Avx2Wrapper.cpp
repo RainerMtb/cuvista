@@ -230,7 +230,7 @@ void AffineSolverAvx2::computeSimilar(std::span<PointBase> points, Affine2D& des
 			s = _mm256_fmadd_pd(a, b, s);
 		}
 
-		//horizontal sum
+		//horizontal sumHorz
 		__m256d b;
 		b = _mm256_shuffle_pd(s, s, 0b0101);
 		s = _mm256_add_pd(s, b);

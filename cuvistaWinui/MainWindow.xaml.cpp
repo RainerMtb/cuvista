@@ -229,16 +229,18 @@ namespace winrt::cuvistaWinui::implementation {
             mReader->close();
             errorLogger().clear();
             mReader->open(to_string(mInputFile));
-            mInput = ImageYuv(mReader->h, mReader->w);
+            mInputYuv = ImageYuv(mReader->h, mReader->w);
 
-            mReader->read(mInput); //read first image
+            mReader->read(mInputYuv); //read first image
 
             if (errorLogger().hasNoError()) {
-                mReader->read(mInput); //try to read again for second image
-                mInputBGRA = ImageXamlBGRA::create(imageInput(), mReader->h, mReader->wOut());
-                mStretcher = ImageStretcher(mInputBGRA, mReader->w);
-                mInput.convertTo(mInputBGRA);
-                mInputBGRA.stretch(mStretcher);
+                mReader->read(mInputYuv); //try to read again for second image
+                mInputBgra = ImageBgra(mReader->h, mReader->w);
+                mInputBgraDisplay = ImageXamlBgra::create(imageInput(), mReader->h, mReader->wOut());
+                mStretcher = ImageStretcher(mReader->w, mReader->wOut(), mReader->wOut() * 4);
+
+                mInputYuv.convertTo(mInputBgra);
+                mInputBgra.stretchTo(mInputBgraDisplay, mStretcher);
                 inputPosition().Width(1.0 / imageBackground().ActualWidth());
             }
 
@@ -436,12 +438,13 @@ namespace winrt::cuvistaWinui::implementation {
         }
 
         //setup dialog
+        mProgressImage = ImageBgra(mData.h, mData.w);
         if (chkPlayer().IsChecked().Value()) {
             //start gui progress class
             mProgress = std::make_shared<PlayerProgress>(*this, *mExecutor);
 
             //player output video image
-            mProgressOutput = ImageXamlBGRA::create(imageVideoPlayer(), mData.h, mData.wOut);
+            mProgressOutput = ImageXamlBgra::create(imageVideoPlayer(), mData.h, mData.wOut);
             mProgressOutput.loadImageScaledToFit(L"ms-appx:///Assets/signs-02.png");
 
         } else {
@@ -456,9 +459,9 @@ namespace winrt::cuvistaWinui::implementation {
             progressOutputGrid().Background(brush);
 
             //progress dialog images
-            mProgressInput = ImageXamlBGRA::create(imageProgressInput(), mData.h, mData.wOut);
+            mProgressInput = ImageXamlBgra::create(imageProgressInput(), mData.h, mData.wOut);
             mProgressInput.loadImageScaledToFit(L"ms-appx:///Assets/signs-02.png");
-            mProgressOutput = ImageXamlBGRA::create(imageProgressOutput(), mData.h, mData.wOut);
+            mProgressOutput = ImageXamlBgra::create(imageProgressOutput(), mData.h, mData.wOut);
             mProgressOutput.loadImageScaledToFit(L"ms-appx:///Assets/signs-02.png");
         }
         lblStatus().Text(L"stabilizing...");
@@ -518,12 +521,12 @@ namespace winrt::cuvistaWinui::implementation {
 
     fire_and_forget MainWindow::seekAsync(double frac) {
         //debugPrint("seek " + std::to_string(frac));
-        if (mInputReady && mReader->seek(frac) && mReader->read(mInput)) {
+        if (mInputReady && mReader->seek(frac) && mReader->read(mInputYuv)) {
             inputVideoFraction = frac;
-            mInput.convertTo(mInputBGRA);
-            mInputBGRA.stretch(mStretcher);
+            mInputYuv.convertTo(mInputBgra);
+            mInputBgra.stretchTo(mInputBgraDisplay, mStretcher);
             DispatcherQueue().TryEnqueue([&, frac] {
-                mInputBGRA.invalidate();
+                mInputBgraDisplay.invalidate();
                 double w = imageBackground().ActualWidth() * frac;
                 inputPosition().Width(w);
             });
@@ -775,7 +778,7 @@ namespace winrt::cuvistaWinui::implementation {
         texInput().Text(L"");
         comboInputFile().Items().Clear();
         inputPosition().Width(1.0);
-        mInputBGRA = ImageXamlBGRA::create(imageInput(), 100, 100);
+        mInputBgraDisplay = ImageXamlBgra::create(imageInput(), 100, 100);
     }
 
     void MainWindow::modeSelectionChanged(const IInspectable& sender, const Controls::SelectionChangedEventArgs& args) {

@@ -77,8 +77,9 @@ namespace winrt::cuvistaWinui::implementation {
 
     struct MainWindow : MainWindowT<MainWindow>, util::MessagePrinter, public UserInput {
 
-        ImageXamlBGRA mProgressInput;
-        ImageXamlBGRA mProgressOutput;
+        ImageBgra mProgressImage;
+        ImageXamlBgra mProgressInput;
+        ImageXamlBgra mProgressOutput;
         ImageStretcher mStretcher;
         bool mPlayerPaused = false;
         int mAudioStreamIndex = -1;
@@ -132,8 +133,9 @@ namespace winrt::cuvistaWinui::implementation {
         Windows::Storage::ApplicationDataContainer mLocalSettings = Windows::Storage::ApplicationData::Current().LocalSettings();
 
         MainData mData;
-        ImageYuv mInput;
-        ImageXamlBGRA mInputBGRA;
+        ImageYuv mInputYuv;
+        ImageBgra mInputBgra;
+        ImageXamlBgra mInputBgraDisplay;
         std::shared_ptr<MovieReader> mReader;
         std::shared_ptr<MovieWriter> mWriter;
         std::shared_ptr<MovieFrame> mFrame;

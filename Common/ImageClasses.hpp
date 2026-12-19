@@ -34,7 +34,7 @@ namespace im {
 		std::vector<uint32_t> f;
 
 		ImageStretcher(int sourceWidth, int targetWidth, int targetColums);
-		ImageStretcher(const Image8& image, int sourceWidth);
+		ImageStretcher(const Image8& srcImage, const Image8& destImage);
 		ImageStretcher();
 	};
 
@@ -87,9 +87,8 @@ namespace im {
 	class Image8 : public ImageBase<uchar> {
 
 	public:
-		ImageStretcher createStretcher(int sourceWidth);
-
-		virtual void stretch(const ImageStretcher& stretcher, ThreadPoolBase& pool = defaultPool);
+		ImageStretcher createStretcherFrom(const Image8& srcImage) const;
+		virtual void stretchTo(Image8& destImage, const ImageStretcher& stretcher, ThreadPoolBase& pool = defaultPool) const;
 	};
 
 

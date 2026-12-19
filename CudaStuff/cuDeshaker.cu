@@ -198,7 +198,7 @@ void CudaExecutor::init() {
 	handleStatus(cudaSetDevice(device->cudaIndex), "cannot set device");
 	//cudaFree(0); //seems necessary in order to get a context later;
 
-	//sum up required shared memory for compute kernel
+	//sumHorz up required shared memory for compute kernel
 	int iw = mData.iw;
 	int doublesCount = 0
 		+ iw * iw * 6  //sd

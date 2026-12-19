@@ -26,5 +26,5 @@ namespace cu {
 
 	cudaError_t cudaRenderBanner(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, const im::ImageFloat& banner, int bannerOffset, int bannerY, float alpha);
 
-	cudaError_t cudaTransform(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, AffineDataFloat trf, bool isPreview);
+	cudaError_t cudaTransform(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, AffineDataFloat trf, bool isPreview, std::function<bool()> isAbort);
 }

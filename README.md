@@ -64,7 +64,7 @@ cd build
 ```
 prepare the locations of Cuda, Qt and FFMPEG and provide them to cmake. Also see notes above. Better use forward slashes ```/``` to separate folders. Adapt locations to your system:
 ```
-cmake .. -D CMAKE_PREFIX_PATH=C:/CUDA/version;C:/Qt/6.12.0/msvc2022_64 -D FFMPEG_PATH=C:/ffmpeg --fresh
+cmake .. -D CMAKE_PREFIX_PATH=C:/CUDA/version;C:/Qt/6.12.1/msvc2022_64 -D FFMPEG_PATH=C:/ffmpeg --fresh
 cmake --build . --config Release
 ```
 Upon successfull completion you will get the files
@@ -101,7 +101,7 @@ To get the necessary components on the command line
 ```
 wget https://download.qt.io/official_releases/online_installers/qt-online-installer-linux-x64-online.run
 chmod +x qt-online-installer-linux-x64-online.run
-./qt-online-installer-linux-x64-online.run install qt.qt6.6120.linux_gcc_64 qt.qt6.6120.addons.qtmultimedia
+./qt-online-installer-linux-x64-online.run install qt.qt6.6121.linux_gcc_64 qt.qt6.6121.addons.qtmultimedia
 ```
 This will then require
 ```
@@ -132,7 +132,7 @@ cd build
 ```
 Adapt the location of Cuda and  Qt to your system and execute the build process. Also see notes above.
 ```
-export CMAKE_PREFIX_PATH=~/Qt/6.12.0/gcc_64:/usr/local/cuda
+export CMAKE_PREFIX_PATH=~/Qt/6.12.1/gcc_64:/usr/local/cuda
 cmake .. --fresh
 cmake --build . --parallel
 ```
@@ -150,8 +150,9 @@ Finally run ```cuvistaCli/cuvista -info``` to check your setup
 
 
 ## Future Plans
-- Improve performance and robustness of stabilization
 - Make a plugin for video editing software
+- Handling interlaced video
+- Improve performance and robustness of stabilization
 - Implement Vulkan Compute
 
  
@@ -161,6 +162,6 @@ Finally run ```cuvistaCli/cuvista -info``` to check your setup
 - Visual Studio 2026
 - Nvidia Cuda 13.5.1
 - Nvidia Video Codec SDK 13.1.15
-- FFmpeg 8.1.2
-- Qt 6.12.0
+- FFmpeg 9.1
+- Qt 6.12.1
 - Cmake later than 3.28

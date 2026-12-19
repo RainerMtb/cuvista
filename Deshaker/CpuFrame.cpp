@@ -312,6 +312,10 @@ void CpuFrame::transform(AffineDataFloat trf, const Matf4& src, Matf4& dest, Thr
 	assert(src.cols() == dest.cols() && src.rows() == dest.rows() && "invalid dimensions");
 	//apply transform
 	auto funcWarpBack = [&] (size_t r) {
+		if (isAbort()) {
+			return;
+		}
+
 		for (size_t c = 0; c < src.cols(); c++) {
 			float x0 = float(c);
 			float y0 = float(r);

@@ -35,19 +35,19 @@
 		<ComponentGroup Id="FilesToCopy" Directory="INSTALLFOLDER">
 			<!-- files ffmpeg -->
 			<Component>
-				<File Source="$(DeployDir)\avcodec-62.dll" />
+				<File Source="$(DeployDir)\avcodec-63.dll" />
 			</Component>
 			<Component>
-				<File Source="$(DeployDir)\avformat-62.dll" />
+				<File Source="$(DeployDir)\avformat-63.dll" />
 			</Component>
 			<Component>
-				<File Source="$(DeployDir)\avutil-60.dll" />
+				<File Source="$(DeployDir)\avutil-61.dll" />
 			</Component>
 			<Component>
-				<File Source="$(DeployDir)\swresample-6.dll" />
+				<File Source="$(DeployDir)\swresample-7.dll" />
 			</Component>
 			<Component>
-				<File Source="$(DeployDir)\swscale-9.dll" />
+				<File Source="$(DeployDir)\swscale-10.dll" />
 			</Component>
 			<Component>
 				<File Source="$(DeployDir)\cuvistaFFmpeg.dll" />

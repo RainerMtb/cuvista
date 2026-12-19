@@ -52,6 +52,9 @@ private:
 	AVChannelLayout bufferChannelFormat = AV_CHANNEL_LAYOUT_STEREO;
 	AVSampleFormat bufferSampleFormat = AV_SAMPLE_FMT_FLT;
 
+	void readSidePackets(int sidx);
+	void handleInput(Image8& inputFrame);
+
 public:
 	~FFmpegReader() override;
 

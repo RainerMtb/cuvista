@@ -101,7 +101,7 @@ private:
 		float4* background;
 	} out = {};
 
-	//luma sum
+	//luma sumHorz
 	int* d_luma = nullptr;
 
 	//results from compute kernel

@@ -88,7 +88,7 @@ __global__ void renderImage(cudaTextureObject_t src, cuMatf4 dest, AffineDataFlo
 	}
 }
 
-cudaError_t cu::cudaTransform(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, AffineDataFloat trf, bool isPreview) {
+cudaError_t cu::cudaTransform(cudaStream_t cs, const cuMatf4& src, cuMatf4& dest, AffineDataFloat trf, bool isPreview, std::function<bool()> isAbort) {
 	//clear output image
 	handleStatus(cudaMemsetAsync(dest.data, 0, dest.h * dest.strideInBytes(), cs));
 
